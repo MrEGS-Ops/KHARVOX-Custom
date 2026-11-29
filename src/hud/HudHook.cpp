@@ -32,7 +32,6 @@ namespace {
 bool readableRange(const void* address, size_t bytes);
 void log(const std::string& text);
 
-std::string calibrationPath() { return kharvox::runtimePathA("hud_role_calibration_saved.cfg"); }
 std::string identityPath() { return kharvox::runtimePathA("hud_roles_saved.cfg"); }
 std::string flatCalibrationPath() { return kharvox::runtimePathA("hud_flat_calibration_saved.cfg"); }
 std::string flatCalibrationDefaultPath() { return kharvox::runtimePathA("hud_flat_calibration_default.cfg"); }
@@ -42,22 +41,6 @@ constexpr int hudRoleCount = 6;
 constexpr std::array<const char*, hudRoleCount> hudRoleNames{
     "WEAPON HUD", "HEALTH HUD", "COMPASS", "WEAPON WHEEL", "DOSSIER/MAP", "AUXILIARY UI"
 };
-constexpr std::array<std::array<float, 4>, hudRoleCount> defaultRoleCalibration{{
-    {-6.0f, 0.0f, 5.0f, 1.0f},
-    {-2.0f, 0.0f, 4.0f, 1.0f},
-    {45.0f, 0.0f, 12.0f, 1.0f},
-    {45.0f, 0.0f, 0.0f, 1.0f},
-    {50.0f, 0.0f, 0.0f, 1.0f},
-    {45.0f, 0.0f, 0.0f, 1.0f}
-}};
-
-struct RoleCalibration {
-    std::array<std::atomic<float>, 3> offset{};
-    std::atomic<float> scale{1.0f};
-};
-
-std::array<RoleCalibration, hudRoleCount> roleCalibrations{};
-int selectedCalibrationRole{2};
 std::atomic<bool> installed{};
 const kharvox::CustomModFlags customMods = kharvox::loadCustomModFlags();
 constexpr float defaultWorldUnitsPerMeter = 39.3701f;
@@ -2713,18 +2696,6 @@ void pollOffhandHudHotkeys(){
     status<<" size="<<c.scale;log(status.str());
 }
 
-bool getAnchorPose(KharvoxHudAnchor anchor, float origin[3], float axis[9]) {
-    if (anchor == KharvoxHudAnchor::RightHand) return getHandWorldPose(true, origin, axis);
-    if (anchor == KharvoxHudAnchor::LeftHand) return getHandWorldPose(false, origin, axis);
-    return anchor >= KharvoxHudAnchor::Head && anchor <= KharvoxHudAnchor::Auxiliary
-        && KharvoxCameraGetHeadRenderPose(origin, axis);
-}
-
-int roleIndex(KharvoxHudAnchor anchor) {
-    const int index = static_cast<int>(anchor) - 1;
-    return index >= 0 && index < hudRoleCount ? index : -1;
-}
-
 bool readableRange(const void* address, size_t bytes) {
     if (!address || !bytes) return false;
     MEMORY_BASIC_INFORMATION info{};
@@ -3072,16 +3043,6 @@ void loadHudIdentity() {
     }
 }
 
-void saveHudIdentities() {
-    std::ofstream output(identityPath(), std::ios::trunc);
-    for (int role = 0; role < hudRoleCount; ++role) {
-        if (!savedHudRoleValid[role]) continue;
-        const auto& profile = savedHudRoles[role];
-        output << (role + 1) << ' ' << std::hex << profile.callerRva << std::dec << ' '
-            << profile.width << ' ' << profile.height << ' ' << profile.scaleMilli << '\n';
-    }
-}
-
 void loadGuiProfileCalibrations() {
     std::ifstream input(profileCalibrationPath());
     bool savedOverride = input.is_open();
@@ -3410,99 +3371,6 @@ void pollIdentityKeys() {
     yawLeftWasDown = yawLeftDown;
     yawRightWasDown = yawRightDown;
     resetWasDown = resetDown;
-}
-
-void loadCalibration() {
-    for (int role = 0; role < hudRoleCount; ++role) {
-        for (int component = 0; component < 3; ++component)
-            roleCalibrations[role].offset[component].store(
-                defaultRoleCalibration[role][component], std::memory_order_relaxed);
-        roleCalibrations[role].scale.store(
-            defaultRoleCalibration[role][3], std::memory_order_relaxed);
-    }
-    std::ifstream input(calibrationPath());
-    int role{};
-    float forward{}, lateral{}, up{}, scale{};
-    while (input >> role >> forward >> lateral >> up >> scale) {
-        if (role < 1 || role > hudRoleCount) continue;
-        auto& values = roleCalibrations[role - 1];
-        values.offset[0].store(std::clamp(forward, -200.0f, 200.0f));
-        values.offset[1].store(std::clamp(lateral, -200.0f, 200.0f));
-        values.offset[2].store(std::clamp(up, -200.0f, 200.0f));
-        values.scale.store(std::clamp(scale, 0.10f, 4.0f));
-    }
-    log(std::string("per-role calibration loaded; active target=")
-        + hudRoleNames[selectedCalibrationRole]);
-}
-
-void saveCalibration() {
-    std::ofstream output(calibrationPath(), std::ios::trunc);
-    output << std::fixed << std::setprecision(4);
-    for (int role = 0; role < hudRoleCount; ++role) {
-        output << (role + 1);
-        for (int component = 0; component < 3; ++component)
-            output << ' ' << roleCalibrations[role].offset[component].load();
-        output << ' ' << roleCalibrations[role].scale.load() << '\n';
-    }
-    log("all HUD role calibrations SAVED");
-}
-
-void pollCalibrationKeys() {
-    if(offhandCalibrationActive.load())return;
-    static std::array<bool, 10> wasDown{};
-    const std::array<int, 10> keys{
-        VK_NUMPAD0, VK_NUMPAD4, VK_NUMPAD6, VK_NUMPAD8, VK_NUMPAD2,
-        VK_NUMPAD7, VK_NUMPAD9, VK_ADD, VK_MULTIPLY, VK_NUMPAD5
-    };
-    std::array<bool, 10> down{};
-    for (int index = 0; index < static_cast<int>(keys.size()); ++index)
-        down[index] = (GetAsyncKeyState(keys[index]) & 0x8000) != 0;
-    const bool decimalDown = (GetAsyncKeyState(VK_DECIMAL) & 0x8000) != 0;
-    static bool decimalWasDown{};
-    const bool modifierDown = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0
-        || (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0
-        || (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-
-    if (!modifierDown && down[0] && !wasDown[0]) {
-        selectedCalibrationRole = (selectedCalibrationRole + 1) % hudRoleCount;
-        log(std::string("Num 0: calibration target=")
-            + hudRoleNames[selectedCalibrationRole]);
-    }
-    auto& selected = roleCalibrations[selectedCalibrationRole];
-    float forward = selected.offset[0].load(std::memory_order_relaxed);
-    float lateral = selected.offset[1].load(std::memory_order_relaxed);
-    float up = selected.offset[2].load(std::memory_order_relaxed);
-    float scale = selected.scale.load(std::memory_order_relaxed);
-    bool changed{};
-    if (!modifierDown && down[1] && !wasDown[1]) { lateral -= 1.0f; changed = true; }
-    if (!modifierDown && down[2] && !wasDown[2]) { lateral += 1.0f; changed = true; }
-    if (!modifierDown && down[3] && !wasDown[3]) { up += 1.0f; changed = true; }
-    if (!modifierDown && down[4] && !wasDown[4]) { up -= 1.0f; changed = true; }
-    if (!modifierDown && down[5] && !wasDown[5]) { forward += 1.0f; changed = true; }
-    if (!modifierDown && down[6] && !wasDown[6]) { forward -= 1.0f; changed = true; }
-    if (!modifierDown && down[7] && !wasDown[7]) { scale = std::min(scale + 0.05f, 4.0f); changed = true; }
-    if (!modifierDown && down[8] && !wasDown[8]) { scale = std::max(scale - 0.05f, 0.10f); changed = true; }
-    if (!modifierDown && down[9] && !wasDown[9]) {
-        forward = defaultRoleCalibration[selectedCalibrationRole][0];
-        lateral = defaultRoleCalibration[selectedCalibrationRole][1];
-        up = defaultRoleCalibration[selectedCalibrationRole][2];
-        scale = defaultRoleCalibration[selectedCalibrationRole][3];
-        changed = true;
-    }
-    if (changed) {
-        selected.offset[0].store(std::clamp(forward, -200.0f, 200.0f));
-        selected.offset[1].store(std::clamp(lateral, -200.0f, 200.0f));
-        selected.offset[2].store(std::clamp(up, -200.0f, 200.0f));
-        selected.scale.store(scale);
-        std::ostringstream out;
-        out << std::fixed << std::setprecision(2)
-            << hudRoleNames[selectedCalibrationRole] << " preview forward=" << forward
-            << " lateral=" << lateral << " up=" << up << " scale=" << scale;
-        log(out.str());
-    }
-    if (!modifierDown && decimalDown && !decimalWasDown) saveCalibration();
-    wasDown = down;
-    decimalWasDown = decimalDown;
 }
 
 bool gameplayHudActive() {

@@ -2503,7 +2503,6 @@ const char* moveStickName(){return s.leftHandSwapSticks?"right stick":"left stic
 const char* turnStickName(){return s.leftHandSwapSticks?"left stick":"right stick";}
 const char* rightFaceButtonHandName(){return s.leftHanded&&s.leftHandSwapSticks?"left":"right";}
 const char* leftFaceButtonHandName(){return s.leftHanded&&s.leftHandSwapSticks?"right":"left";}
-const char* pauseHandName(){return s.leftHanded?"right":"left";}
 TwoHandCalibration activeHandCalibration(const TwoHandCalibration& saved){
     auto active=saved;
     // Profiles are stored in the established right-primary/left-support
