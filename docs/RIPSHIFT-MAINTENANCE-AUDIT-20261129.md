@@ -19,3 +19,12 @@ Baseline: experimental #179, native #177, native compile preflight #164 all succ
 
 ## Verification
 Initial inventory: 842 tree entries. This is a scoped source audit, not a full compiler/static-analysis or headset audit. Run same-branch builds and regression tests. Do not start body-tracking changes in this commit.
+
+## Pass 2
+- Removed obsolete seven-heading-tap DEV unlock state and test; current radial grip/trigger unlock retained.
+- Removed uncalled legacy DEV toggle classifier and weapon-grip menu target mapper, with only their isolated assertions. Retain current calibration and DEV navigation coverage.
+- Renamed preflight display title to RIPSHIFT Compile Preflight; unchanged filename, triggers, commands and artifacts.
+- Launcher currently forces three old story experiments OFF in ApplyCurrentAvailability, but native environment readers and shared story/camera services remain live. Do not remove shared services without tracing their callers.
+- Launcher sets chainsaw experimental mode 9, while native code still accepts old modes and defaults to GripPull without the launcher. Keep PAINSAW/trigger rev and native fallback until the obsolete mode branches can be separated and tested.
+- Current guided research suite still has active evidence collection. No uploaded evidence was inspected during this pass, so no assertion that particular investigations are complete and no research deletion.
+- Retained four low-level hook candidates pending full nested dependency/callback review.

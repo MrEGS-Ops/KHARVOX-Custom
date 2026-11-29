@@ -134,13 +134,6 @@ struct VrDevControllerInputSnapshot {
     bool weaponGrip{},select{},back{};
     float leftStickX{},leftStickY{};
 };
-// DEV appears only after the secret heading gesture; its switches are
-// launch-scoped so ordinary users never inherit experimental overlays.
-inline constexpr bool vrMenuDevOptionToggleable(VrMenuDevOption option) noexcept {
-    return option==VrMenuDevOption::WeaponAlignment
-        ||option==VrMenuDevOption::HandFocus
-        ||option==VrMenuDevOption::ControllerMonitor||option==VrMenuDevOption::GaussTwoHandFire;
-}
 // Two independent notices: first-install setup appears on DOOM's front
 // menu and needs a fresh physical L3+R3 chord; the separately persisted
 // gameplay welcome appears on the first playable frame and needs the same
@@ -208,26 +201,6 @@ inline VrMenuShortcutAction vrMenuShortcutWithWelcome(
         return VrMenuShortcutAction::Toggle;
     }
     return updateVrMenuHoldShortcut(shortcut,rightClick,nowMs);
-}
-// Seven pointer-and-trigger taps on the existing MOD SETTINGS heading.
-// This state is transient and defaults to hidden on every new game launch.
-struct VrMenuDeveloperReveal {
-    bool visible{};
-    unsigned taps{};
-    std::uint64_t firstTapMs{};
-};
-inline bool vrMenuDeveloperTap(
-    VrMenuDeveloperReveal& state,std::uint64_t nowMs) noexcept {
-    if(state.taps==0||nowMs<state.firstTapMs
-        ||nowMs-state.firstTapMs>5000ULL){
-        state.taps=0;
-        state.firstTapMs=nowMs;
-    }
-    if(++state.taps<7)return false;
-    state.visible=!state.visible;
-    state.taps=0;
-    state.firstTapMs=0;
-    return true;
 }
 // Independent, edge-triggered left-stick navigation. It never modifies the
 // in-game movement or the right-hand laser/pointer input outside this menu.
@@ -343,21 +316,6 @@ inline int vrMenuRecoilGamepadTarget(const VrMenuNavigation& nav,
     return nav.settingsColumn
         ?(nav.actionIndex>=0&&nav.actionIndex<6?140+nav.actionIndex:-1)
         :(weapon>=0&&weapon<kVrRecoilMenuEntryCount?200+weapon:-1);
-}
-inline int vrMenuGripGamepadTarget(const VrMenuNavigation& nav,
-    int selectedWeapon,bool heavy,bool gauss=false) noexcept {
-    if(!nav.settingsColumn)return selectedWeapon>=0&&selectedWeapon<10
-        ?selectedWeapon:-1;
-    // The sequence calibrates right primary first, then optional left primary.
-    constexpr std::array<int,5> gaussActions{32,30,31,33,95};
-    constexpr std::array<int,4> heavyActions{32,30,31,95};
-    constexpr std::array<int,3> normalActions{30,31,95};
-    const int count=gauss?5:heavy?4:3;
-    return nav.actionIndex>=0&&nav.actionIndex<count
-        ?gauss?gaussActions[nav.actionIndex]
-              :heavy?heavyActions[nav.actionIndex]
-                    :normalActions[nav.actionIndex]
-        :-1;
 }
 // Grip RELEASED: the opposite controller drives the primary glove's live
 // position/rotation. Grip HELD: the currently valid placement is frozen,
@@ -619,7 +577,6 @@ struct VrHandMenuState {
     bool calibratingWeaponLeft{};
     VrMenuHoldShortcut shortcut{};
     VrMenuNavigation navigation{};
-    VrMenuDeveloperReveal devReveal{};
     bool devWeaponAlignment{},devControllerInputs{};
     bool spatialZoneLock{},spatialOffsetsInitialized{};
     float spatialCompensationLimit{75.f};

@@ -476,14 +476,6 @@ int main(){
     assert(!vrLiveValidSettings(fourLoaded));
     
     int selected=0;
-    // The hidden DEV submenu has a distinct page and only diagnostic
-    // toggles; none of its developer entries becomes a normal mod checkbox.
-    assert(kharvox::vrMenuDevOptionToggleable(VrMenuDevOption::WeaponAlignment));
-    assert(kharvox::vrMenuDevOptionToggleable(VrMenuDevOption::HandFocus));
-    assert(kharvox::vrMenuDevOptionToggleable(VrMenuDevOption::ControllerMonitor));
-    assert(!kharvox::vrMenuDevOptionToggleable(VrMenuDevOption::Folder));
-    assert(!kharvox::vrMenuDevOptionToggleable(VrMenuDevOption::Experimental));
-    assert(!kharvox::vrMenuDevOptionToggleable(VrMenuDevOption::WeaponStability));
     // DEV overlays are calibration-only. A checkbox being enabled is not
     // enough to draw anything in ordinary gameplay or the settings list.
     assert(vrDevCalibrationPanelVisible(VrHandMenuMode::Calibrating,
@@ -583,27 +575,6 @@ int main(){
     for(int i=0;i<20;++i)
         updateVrGameplayWelcomeNotice(freshWelcome,true,false,true,i);
     assert(freshWelcome.visible&&!freshWelcome.acknowledged&&alreadySetup.acknowledged);
-    // Seven fast taps reveal, seven further taps rehide, timing resets.
-    VrMenuDeveloperReveal reveal{};
-    assert(!reveal.visible);
-    for(int i=0;i<6;++i)
-        assert(!vrMenuDeveloperTap(reveal,1000+i*150));
-    assert(!reveal.visible);
-    assert(vrMenuDeveloperTap(reveal,1900));
-    assert(reveal.visible&&reveal.taps==0);
-    for(int i=0;i<6;++i)
-        assert(!vrMenuDeveloperTap(reveal,3000+i*150));
-    assert(vrMenuDeveloperTap(reveal,3900));
-    assert(!reveal.visible);
-    for(int i=0;i<6;++i)
-        assert(!vrMenuDeveloperTap(reveal,6000+i*150));
-    assert(!vrMenuDeveloperTap(reveal,12000)); // expired
-    assert(!reveal.visible&&reveal.taps==1);
-    for(int i=1;i<7;++i){
-        const bool changed=vrMenuDeveloperTap(reveal,12000+i*150);
-        assert(changed==(i==6));
-    }
-    assert(reveal.visible);
     // Both minigun recoil profiles must be reachable by controller navigation.
     assert(kVrRecoilMenuProfileCount==10);
     VrMenuNavigation recoilNav{};
@@ -873,25 +844,6 @@ int main(){
     assert(vrMenuButtonEdge(true,a));
     assert(vrMenuButtonEdge(true,b));
     assert(!vrMenuButtonEdge(true,b));
-    // Sequential calibration replaces individual left/right menu buttons.
-    nav.settingsColumn=true;nav.actionIndex=0;
-    assert(vrMenuGripGamepadTarget(nav,3,false)==30);
-    assert(vrMenuGripGamepadTarget(nav,3,true)==32);
-    nav.actionIndex=1;
-    assert(vrMenuGripGamepadTarget(nav,3,false)==31);
-    assert(vrMenuGripGamepadTarget(nav,3,true)==30);
-    nav.actionIndex=2;
-    assert(vrMenuGripGamepadTarget(nav,6,false)==95);
-    assert(vrMenuGripGamepadTarget(nav,6,true)==31);
-    nav.actionIndex=3;
-    assert(vrMenuGripGamepadTarget(nav,6,true)==95);
-    assert(vrMenuGripGamepadTarget(nav,6,true,true)==33);
-    assert(vrMenuGripGamepadTarget(nav,6,false)==-1);
-    nav.actionIndex=4;
-    assert(vrMenuGripGamepadTarget(nav,6,true)==-1);
-    assert(vrMenuGripGamepadTarget(nav,6,true,true)==95);
-    nav.settingsColumn=false;
-    assert(vrMenuGripGamepadTarget(nav,8,true)==8);
     // Mods page starts in overview mode. Scrolling through the six
     // configurable entries must NOT enter settings or activate a toggle.
     VrMenuNavigation browse{};

@@ -1,4 +1,4 @@
-name: Object Discovery Native Compile Preflight
+name: RIPSHIFT Compile Preflight
 
 on:
   push:
