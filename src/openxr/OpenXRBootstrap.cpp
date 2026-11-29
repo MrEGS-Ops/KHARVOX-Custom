@@ -63,9 +63,6 @@
 #include "NativeXrReleasePolicy.h"
 #include "CinematicRefreshPolicy.h"
 #include "ActionSpeedPolicy.h"
-#include "StoryCinematicSkipPolicy.h"
-#include "StoryFreeWalkPolicy.h"
-#include "UninterruptedStoryPolicy.h"
 #include "CinewindowPosePolicy.h"
 #include "HandsJumpPolicy.h"
 #include "GripThresholdPolicy.h"
@@ -322,10 +319,6 @@ struct State {
     bool nativeUiInputContext{};
     bool jumpSuppressedUntilRelease{},crouchSuppressedUntilRelease{};
     bool meleePressed{},missionInfoPressed{};
-    kharvox::StoryCinematicSkipState storySkip{};
-    kharvox::StoryFreeWalkState storyFreeWalk{};
-    kharvox::UninterruptedStoryState uninterruptedStory{};
-    bool storySkipInputWasDown{};
     bool handsJumpEnabled{}; kharvox::HandsJumpState handsJump{};
     bool physicalGlorykillEnabled{};
     float physicalGlorykillSpeed{2.8f};
@@ -3676,13 +3669,6 @@ void updateGameplayActions(XrTime displayTime){
         releaseHandFocusUseKeyboardPulse();
         KharvoxCameraSetFocusHandPose(nullptr,nullptr,false);
         s.heavyAlternateInputForwarded=false;
-        if(s.storySkip.accelerating)KharvoxCameraSetStoryCinematicFastForward(false);
-        s.storySkip={};
-        s.storyFreeWalk={};
-        s.uninterruptedStory={};
-        KharvoxCameraServiceUninterruptedStory(false,false);
-        KharvoxCameraApplyStoryFreeWalk(false,false);
-        s.storySkipInputWasDown=false;
         s.primaryFireDown=false;
         KharvoxCameraServiceSuperShotgunNativeReloadReplay(false,false);
         return;
@@ -3706,12 +3692,6 @@ void updateGameplayActions(XrTime displayTime){
         updateVirtualButtons(false,false,false,false,false,false,false,false,false,false,false,false,false);
         s.meleePressed=false;s.usePulseUntil=0;s.meleePulseUntil=0;
         s.physicalPunchPulseUntil=0;
-        s.storySkip={};
-        s.storyFreeWalk={};
-        s.uninterruptedStory={};
-        KharvoxCameraServiceUninterruptedStory(false,false);
-        KharvoxCameraApplyStoryFreeWalk(false,false);
-        s.storySkipInputWasDown=false;
         s.physicalPunchArmed={false,false};s.physicalPunchCooldownUntil=0;
         s.boxingPoseStartedAt=0;s.headFocusHeldUntil=0;s.boxingHeadFocus=false;
         KharvoxCameraSetFocusHandPose(nullptr,nullptr,false);
@@ -4723,94 +4703,6 @@ void updateGameplayActions(XrTime displayTime){
         s.chainsawKillLatched=true;
         log("[FAST-CHAINSAW] chainsaw attack -> native sync/cinematic kill classified");
     }
-    // RS is normally Melee/Use. During an independent scripted story scene
-    // it toggles a reversible, opt-in 4x game-time request. No script jumps.
-    const auto storySkipDecision=kharvox::updateStoryCinematicSkip(
-        s.storySkip,s.customMods.storyCinematicSkip&&!s.customMods.storyFreeWalk
-            &&!s.customMods.uninterruptedStory,cutscene,
-        syncAttackActive,s.chainsawKillLatched&&cutscene,
-        KharvoxCameraLedgeTransitionActive(),KharvoxCameraBossSequenceActive(),
-        pauseMenu||fullscreenMenu||deathMenu||KharvoxHudTutorialActive(),
-        gameplayWorld,meleeDown,GetTickCount64());
-    // A story-like console / locked-terminal scene may suppress weapons
-    // without setting DOOM's generic cutscene camera flag. Log actual RS
-    // context (once per edge) so the next headset run can distinguish a
-    // classifier miss from the unresolved native timescale writer.
-    static unsigned long long lastStorySkipContextLogTick{};
-    const unsigned long long storySkipContextTick=GetTickCount64();
-    if(s.customMods.storyCinematicSkip&&meleeDown&&!s.storySkipInputWasDown
-        &&storySkipContextTick-lastStorySkipContextLogTick>=500){
-        lastStorySkipContextLogTick=storySkipContextTick;
-        log(std::string("[STORY-SKIP][INPUT-CONTEXT] rs=pressed cutscene=")
-            +(cutscene?"1":"0")
-            +" world="+std::to_string(gameplayWorld?1:0)
-            +" weaponControl="+std::to_string(KharvoxCameraPlayerWeaponControlActive()?1:0)
-            +" sync="+std::to_string(syncAttackActive?1:0)
-            +" chainsaw="+std::to_string(s.chainsawKillLatched?1:0)
-            +" ledge="+std::to_string(KharvoxCameraLedgeTransitionActive()?1:0)
-            +" boss="+std::to_string(KharvoxCameraBossSequenceActive()?1:0)
-            +" menu="+std::to_string((pauseMenu||fullscreenMenu||deathMenu)?1:0)
-            +" tutorial="+std::to_string(KharvoxHudTutorialActive()?1:0)
-            +" accepted="+std::to_string(storySkipDecision.eligible?1:0)
-            +" independent="+std::to_string(storySkipDecision.consumeRs?1:0));
-    }
-    s.storySkipInputWasDown=meleeDown;
-    if(storySkipDecision.changed){
-        const bool applied=KharvoxCameraSetStoryCinematicFastForward(
-            storySkipDecision.accelerate);
-        if(storySkipDecision.accelerate&&!applied){
-            s.storySkip.accelerating=false;
-            s.storySkip.acceleratingSinceMs=0;
-            log("[STORY-SKIP] RS fast-forward unavailable: native timescale CVar not uniquely resolved; game unchanged");
-        }else{
-            log(std::string("[STORY-SKIP] RS ")
-                +(storySkipDecision.accelerate?"4x fast-forward ON"
-                    :storySkipDecision.expired?"auto-restore after 20s"
-                    :"4x fast-forward OFF")
-                +"; native scripts and VR camera unchanged");
-        }
-    }
-    // Body Free Walk has priority over the currently unreliable timescale skip.
-    // This only requests horizontal player-input release: native collision,
-    // weapon control, camera tracking and story script flags are untouched.
-    const auto freeWalkDecision=kharvox::updateStoryFreeWalk(
-        s.storyFreeWalk,s.customMods.storyFreeWalk&&!s.customMods.uninterruptedStory,cutscene,
-        syncAttackActive,s.chainsawKillLatched&&cutscene,
-        KharvoxCameraLedgeTransitionActive(),KharvoxCameraBossSequenceActive(),
-        pauseMenu||fullscreenMenu||deathMenu||KharvoxHudTutorialActive(),
-        gameplayWorld,meleeDown,GetTickCount64());
-    if(freeWalkDecision.changed)
-        log(std::string("[STORY-FREE-WALK] RS ")
-            +(freeWalkDecision.requested?"unlock requested"
-                :freeWalkDecision.expired?"automatic 30-second stop":"re-lock requested"));
-    // Called unconditionally to capture untouched gameplay inhibit flags.
-    // If DOOM rejects or reasserts the release, diagnostics remain read-only.
-    // The new automatic experiment shares the *same* native bounded
-    // movement-mask gate. Do not reset its six-frame validation by calling
-    // the retired RS service with false on every active narrative frame.
-    if(!s.customMods.uninterruptedStory)
-        KharvoxCameraApplyStoryFreeWalk(
-            freeWalkDecision.requested,freeWalkDecision.eligible);
-    // Automatic noncombat story-flow experiment. No RS click required;
-    // dialogue, native script timing and animation callbacks remain DOOM-owned.
-    const auto uninterrupted=kharvox::updateUninterruptedStory(
-        s.uninterruptedStory,s.customMods.uninterruptedStory,cutscene,
-        syncAttackActive,s.chainsawKillLatched&&cutscene,
-        KharvoxCameraLedgeTransitionActive(),KharvoxCameraBossSequenceActive(),
-        pauseMenu||fullscreenMenu||deathMenu||KharvoxHudTutorialActive(),
-        gameplayWorld,s.head.valid&&s.trackingHeadPositionValid,
-        GetTickCount64());
-    if(uninterrupted.entered)
-        log("[UNINTERRUPTED-STORY] independent story detected; automatic movement check armed");
-    if(uninterrupted.exited)
-        log(uninterrupted.expired
-            ?"[UNINTERRUPTED-STORY] 45-second safety timeout; engine ownership restored"
-            :"[UNINTERRUPTED-STORY] story scene ended; engine ownership restored");
-    const bool narrativeStick=std::abs(movementStick.x)>.18f
-        ||std::abs(movementStick.y)>.18f;
-    if(s.customMods.uninterruptedStory)
-        KharvoxCameraServiceUninterruptedStory(
-            uninterrupted.active,narrativeStick);
     const bool physicalPunchContext=s.physicalGlorykillEnabled
         &&gameplay&&!fullscreenMenu&&!weaponWheelActive;
     const std::array<const ControllerPose*,2> punchControllers{{&s.rightController,&s.leftController}};
@@ -6005,10 +5897,7 @@ bool createGameplayActions(){
             ?"requested-but-disabled-until-native-animation-hook":"off")
         +" fastGK="+(s.customMods.fastGloryKills?"on":"off")
         +" fastChainsaw="+(s.customMods.fastChainsawKills?"on":"off")
-        +" storySkipRS="+(s.customMods.storyCinematicSkip&&!s.customMods.storyFreeWalk?"on (experimental native 4x)":"off")
-        +" storyFreeWalkRS="+(s.customMods.storyFreeWalk?"ON (experimental horizontal movement)":"off")
         +" storyCameraFocus="+(s.customMods.storyCameraFocus?"ON (native scripted heading test)":"off")
-        +" uninterruptedStory="+(s.customMods.uninterruptedStory?"ON (automatic hold analyzer)":"off")
         +" actionExitGK150ms="+(s.customMods.cinematicExitHandoff?"opt-in ON":"OFF/game-default")
         +" gloryMotion="+(s.customMods.motionGloryKillSpeed?"on":"off")
         +" chainsawMotionHz="+(s.customMods.motionChainsawKillSpeed?"on (200..30Hz dynamic)":"off")
@@ -7912,25 +7801,8 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
         return end!=text&&*end=='\0'&&value>=18&&value<=60
             ?static_cast<int>(value):32;
     }();
-    // Native kill MUST be active before any mode arms its reference point:
-    // unlike the old four-zone code, waving BEFORE a kill does not count.
-    static const kharvox::ChainsawExperimentalMode experimentMode=[](){
-        char text[8]{};
-        const auto n=GetEnvironmentVariableA("KHARVOX_CHAINSAW_EXPERIMENT_MODE",text,sizeof(text));
-        if(n==0||n>=sizeof(text))return kharvox::ChainsawExperimentalMode::GripPull;
-        const int selected=std::atoi(text);
-        switch(selected){
-            case 2:return kharvox::ChainsawExperimentalMode::GripPull; // retired
-            case 3:return kharvox::ChainsawExperimentalMode::PointerFocus;
-            case 4:return kharvox::ChainsawExperimentalMode::ShortSwipe;
-            case 5:return kharvox::ChainsawExperimentalMode::ContinuousThrottle;
-            case 6:return kharvox::ChainsawExperimentalMode::ThreePhase;
-            case 7:return kharvox::ChainsawExperimentalMode::ImpactCut;
-            case 8:return kharvox::ChainsawExperimentalMode::NativeFast;
-            case 9:return kharvox::ChainsawExperimentalMode::TriggerRevPulses;
-            default:return kharvox::ChainsawExperimentalMode::GripPull;
-        }
-    }();
+    // PAINSAW uses the launcher-selected trigger-rev mode exclusively.
+    constexpr auto experimentMode=kharvox::ChainsawExperimentalMode::TriggerRevPulses;
     const bool strokeFeatureEnabled=physicalChainsawEnabled;
     const bool experimentActive=physicalChainsawActive;
     // The controller orientation is used only for Pointer Focus. This

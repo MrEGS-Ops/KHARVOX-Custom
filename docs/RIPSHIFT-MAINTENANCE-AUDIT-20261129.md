@@ -28,3 +28,8 @@ Initial inventory: 842 tree entries. This is a scoped source audit, not a full c
 - Launcher sets chainsaw experimental mode 9, while native code still accepts old modes and defaults to GripPull without the launcher. Keep PAINSAW/trigger rev and native fallback until the obsolete mode branches can be separated and tested.
 - Current guided research suite still has active evidence collection. No uploaded evidence was inspected during this pass, so no assertion that particular investigations are complete and no research deletion.
 - Retained four low-level hook candidates pending full nested dependency/callback review.
+
+## Pass 3 — retire activation routes
+- Removed XR per-frame state, input classification and calls for Story Cinematic Skip, Story Free Walk and Uninterrupted Story. Native helper implementations and shared configuration fields remain for dependency review; native environment loading no longer enables these three flags. Launcher strips their legacy environment variables and no longer adds the retired narrative debug CVar. Existing JSON properties remain for compatibility. Story Camera Focus and normal camera/action logic unchanged.
+- PAINSAW's native mode is now explicitly TriggerRevPulses (mode 9), matching the previous launcher selection. Old mode environment overrides are ignored and stripped by launcher. Old mode policy code, shared haptic/timing paths and test fixtures remain pending a focused reduction; this is activation retirement, not full deletion. Direct launch without the old mode variable now uses mode 9 if the feature is active.
+- No changes to research or anchor behaviour; no body tracking. Validate native and packaged builds plus headset regression before further reduction.

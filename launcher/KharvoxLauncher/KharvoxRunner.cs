@@ -524,12 +524,6 @@ internal static class KharvoxRunner
             // compatible patch has already disabled that requirement.
             if (activeDoomResourceMods)
                 psi.Arguments += " +devMode_enable 1";
-            // Narrative-flow test needs to distinguish script callbacks from
-            // player-control locks. This is a documented DOOM debug CVar;
-            // request thread start/stop prints only in opt-in extended logs.
-            // It never advances or disables the running mission script.
-            if (customMods.UninterruptedStory && options.ExtendedLogging)
-                psi.Arguments += " +g_debugScript 1";
             EnableLayerForGame(psi);
             psi.EnvironmentVariables["KHARVOX_SESSION_LAYOUT"] = "1";
             DisableConflictingOpenXrApiLayers(psi);
@@ -639,9 +633,9 @@ internal static class KharvoxRunner
             psi.EnvironmentVariables["KHARVOX_MOD_PHYSICAL_CROUCH"] = customMods.PhysicalCrouch ? "1" : "0";
             psi.EnvironmentVariables["KHARVOX_MOD_DYNAMIC_SHOULDER"] = customMods.DynamicShoulderHolster ? "1" : "0";
             psi.EnvironmentVariables["KHARVOX_MOD_SSG_PERSISTENT_RELOAD"] = customMods.PersistentSuperShotgunReload ? "1" : "0";
-            psi.EnvironmentVariables["KHARVOX_MOD_STORY_SKIP_RS"] = customMods.StoryCinematicSkip && !customMods.StoryFreeWalk && !customMods.UninterruptedStory ? "1" : "0";
-            psi.EnvironmentVariables["KHARVOX_MOD_STORY_FREE_WALK_RS"] = customMods.StoryFreeWalk && !customMods.UninterruptedStory ? "1" : "0";
-            psi.EnvironmentVariables["KHARVOX_MOD_UNINTERRUPTED_STORY"] = customMods.UninterruptedStory ? "1" : "0";
+            psi.EnvironmentVariables.Remove("KHARVOX_MOD_STORY_SKIP_RS");
+            psi.EnvironmentVariables.Remove("KHARVOX_MOD_STORY_FREE_WALK_RS");
+            psi.EnvironmentVariables.Remove("KHARVOX_MOD_UNINTERRUPTED_STORY");
             psi.EnvironmentVariables["KHARVOX_MOD_STORY_CAMERA_FOCUS"] = customMods.StoryCameraFocus ? "1" : "0";
             psi.EnvironmentVariables["KHARVOX_MOD_ACTION_EXIT_HANDOFF"] = customMods.CinematicExitHandoff ? "1" : "0";
             psi.EnvironmentVariables["KHARVOX_MOD_MOTION_GLORY_SPEED"] = "0";
@@ -680,7 +674,7 @@ internal static class KharvoxRunner
             psi.EnvironmentVariables["KHARVOX_CHAINSAW_STROKE_DISTANCE_CM"] =
                 Math.Max(18,Math.Min(60,customMods.ChainsawStrokeDistanceCm)).ToString(Invariant);
             psi.EnvironmentVariables["KHARVOX_CHAINSAW_STROKE_IDLE_HZ"] = "200";
-            psi.EnvironmentVariables["KHARVOX_CHAINSAW_EXPERIMENT_MODE"] = "9";
+            psi.EnvironmentVariables.Remove("KHARVOX_CHAINSAW_EXPERIMENT_MODE");
             psi.EnvironmentVariables["KHARVOX_CHAINSAW_ZONES_DEBUG"] = "0";
             psi.EnvironmentVariables["KHARVOX_MOD_HAPTIC_OVERHAUL"] = customMods.HapticOverhaul ? "1" : "0";
             psi.EnvironmentVariables["KHARVOX_MOD_OFFHAND_GRIP_CAPTURE"] = customMods.OffHandGripCapture ? "1" : "0";

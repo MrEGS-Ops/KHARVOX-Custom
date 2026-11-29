@@ -29,6 +29,7 @@ struct CustomModFlags {
     bool physicalCrouch{};
     bool dynamicShoulderHolster{};
     bool persistentSuperShotgunReload{};
+    // Retired experiments: always false; old launcher settings cannot reactivate them.
     bool storyCinematicSkip{};
     bool storyFreeWalk{};
     bool storyCameraFocus{};
@@ -68,10 +69,7 @@ inline CustomModFlags loadCustomModFlags() {
     flags.physicalCrouch = customModEnvironmentEnabled("KHARVOX_MOD_PHYSICAL_CROUCH");
     flags.dynamicShoulderHolster = customModEnvironmentEnabled("KHARVOX_MOD_DYNAMIC_SHOULDER");
     flags.persistentSuperShotgunReload = customModEnvironmentEnabled("KHARVOX_MOD_SSG_PERSISTENT_RELOAD");
-    flags.storyCinematicSkip = customModEnvironmentEnabled("KHARVOX_MOD_STORY_SKIP_RS");
-    flags.storyFreeWalk = customModEnvironmentEnabled("KHARVOX_MOD_STORY_FREE_WALK_RS");
     flags.storyCameraFocus = customModEnvironmentEnabled("KHARVOX_MOD_STORY_CAMERA_FOCUS");
-    flags.uninterruptedStory = customModEnvironmentEnabled("KHARVOX_MOD_UNINTERRUPTED_STORY");
     flags.motionGloryKillSpeed = customModEnvironmentEnabled("KHARVOX_MOD_MOTION_GLORY_SPEED");
     flags.motionChainsawKillSpeed = customModEnvironmentEnabled("KHARVOX_MOD_MOTION_CHAINSAW_SPEED");
     flags.chainsawTriggerThrottle = customModEnvironmentEnabled("KHARVOX_MOD_CHAINSAW_TRIGGER_THROTTLE");
