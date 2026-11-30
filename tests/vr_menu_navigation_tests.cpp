@@ -376,7 +376,7 @@ int main(){
     std::filesystem::remove(levelsFile,levelsError);
     VrLiveSettings sessionDisplay{};
     assert(!sessionDisplay.sessionTimerEnabled);
-    assert(sessionDisplay.sessionTimerCorner==2);
+    assert(sessionDisplay.sessionTimerCorner==statsPixelPosition(726,56));
     assert(std::string(vrStatsLabel(3))=="Session Timer");
     assert(vrStatsSetCorner(sessionDisplay,2,statsPositionFromGridCell(0)));
     assert(vrStatsSetEnabled(sessionDisplay,2,true));
