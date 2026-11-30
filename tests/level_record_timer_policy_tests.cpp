@@ -7,11 +7,20 @@
 #include <windows.h>
 #endif
 #include "../src/hud/LevelStatsPolicy.h"
+#include "../src/hud/KillStatsPolicy.h"
 #include <cassert>
 #include <cstdint>
 
 int main(){
     using namespace kharvox;
+    KillStats kills{};observeKillStats(kills,1,1,10,100);
+    assert(kills.current==10&&kills.session==0);
+    observeKillStats(kills,1,1,13,200);observeKillStats(kills,1,1,14,900);
+    assert(kills.streak==4&&kills.session==4&&kills.lifetime==4);
+    assert(killStreakOpacity(kills,1000)==1.f&&killStreakOpacity(kills,2600)==0.f);
+    observeKillStats(kills,1,2,2,2700);assert(kills.current==2&&kills.session==4&&kills.streak==0);
+    observeKillStats(kills,1,2,3,2800);assert(kills.session==5&&kills.streak==1);
+    invalidateKillStats(kills);observeKillStats(kills,2,2,20,2900);assert(kills.session==5);
     // The completed record is permanent, its XR result toast is not.
     assert(!levelResultNoticeVisible(0,20000));
     assert(!levelResultNoticeVisible(10000,9999));

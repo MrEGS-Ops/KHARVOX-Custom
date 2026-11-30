@@ -46,6 +46,7 @@
 #include "../hud/CampaignDeathCounterPolicy.h"
 #include "../hud/CampaignStatsPolicy.h"
 #include "../hud/LevelStatsPolicy.h"
+#include "../hud/KillStatsPolicy.h"
 #include "../weapon/WeaponHook.h"
 #include "../weapon/WeaponControllerPosePolicy.h"
 #include "../weapon/BackWeaponPolicy.h"
@@ -491,6 +492,7 @@ struct State {
     // Display-only, monotonic five-second completion toast; never persisted.
     std::atomic<std::uint64_t> levelResultNoticeStartedAtMs{};
     kharvox::LevelLiveStats levelLiveStats{};
+    kharvox::KillStats killStats{};
     kharvox::LevelRecords levelRecords{};
     std::uint64_t observedSessionDeaths{};
     std::uint64_t levelFrontMenuCandidateSinceMs{};
@@ -3463,6 +3465,7 @@ bool resetCampaignRunTimeSaved(){
 // Live level HUD stats are always measured after first playable gameplay;
 // opt-in ranked attempts keep their own independent timer/death totals. Neither
 // can be shortened by the RIPSHIFT menu, Hayden, death or checkpoint loading.
+#include "NativeKillStats.inc"
 void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t now) {
     auto& progress=s.levelProgress;
     auto& live=s.levelLiveStats;
@@ -3470,6 +3473,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
     const auto generation=KharvoxCameraLevelTransitionGeneration();
     const bool completedMenu=KharvoxHudEndOfLevelMenuActive();
     const bool nativePause=KharvoxHudPauseMenuActive();
+    serviceKillStats(levelPlayable||completedMenu,frontMenuContext,generation,now);
     // A short transition/loading quad isn't proof of the title screen.
     // Only a sustained, normal front-menu presentation cancels an attempt.
     const bool returnedToMainMenu=kharvox::levelFrontMenuConfirmed(
