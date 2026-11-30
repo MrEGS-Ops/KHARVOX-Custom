@@ -324,6 +324,7 @@ struct State {
     float physicalGlorykillSpeed{2.8f};
     PhysicalGlorykillHands physicalGlorykillHands{PhysicalGlorykillHands::Both};
     std::array<bool,2> physicalPunchArmed{};
+    std::array<kharvox::PunchReachGuard,2> physicalPunchReach{};
     XrTime physicalPunchCooldownUntil{};
     XrTime boxingPoseStartedAt{},headFocusHeldUntil{};
     bool boxingHeadFocus{};
@@ -2017,7 +2018,7 @@ void configurePhysicalGlorykill(){
     if(!_stricmp(hands,"left"))s.physicalGlorykillHands=PhysicalGlorykillHands::Left;
     else if(!_stricmp(hands,"right"))s.physicalGlorykillHands=PhysicalGlorykillHands::Right;
     else s.physicalGlorykillHands=PhysicalGlorykillHands::Both;
-    s.physicalPunchArmed={false,false};
+    s.physicalPunchArmed={false,false};s.physicalPunchReach={};
     s.physicalPunchCooldownUntil=0;
     std::ostringstream o;
     o<<"[INPUT] Physical Glorykill "<<(s.physicalGlorykillEnabled?"ENABLED":"disabled")
@@ -3716,7 +3717,7 @@ void updateGameplayActions(XrTime displayTime){
         updateVirtualButtons(false,false,false,false,false,false,false,false,false,false,false,false,false);
         s.meleePressed=false;s.usePulseUntil=0;s.meleePulseUntil=0;
         s.physicalPunchPulseUntil=0;
-        s.physicalPunchArmed={false,false};s.physicalPunchCooldownUntil=0;
+        s.physicalPunchArmed={false,false};s.physicalPunchReach={};s.physicalPunchCooldownUntil=0;
         s.boxingPoseStartedAt=0;s.headFocusHeldUntil=0;s.boxingHeadFocus=false;
         KharvoxCameraSetFocusHandPose(nullptr,nullptr,false);
         KharvoxCameraResetCombatTimeDilation();
@@ -4733,6 +4734,44 @@ void updateGameplayActions(XrTime displayTime){
         &&gameplay&&!fullscreenMenu&&!weaponWheelActive;
     const std::array<const ControllerPose*,2> punchControllers{{&s.rightController,&s.leftController}};
     const std::array<const char*,2> punchHandNames{{"right","left"}};
+    // Update both hand guards even while the wheel is open, so the draw
+    // remains protected after it closes. Do not alter wheel hit detection.
+    std::array<bool,2> reachProtected{};
+    const bool reachEnabled=s.physicalGlorykillEnabled&&gameplay&&anyGestureWheelEnabled;
+    const bool sphere=s.vrHandMenu.spatialZoneLock;
+    const auto& wheelCfg=gunslingerPositionSettings();
+    const auto rearmThreshold=s.physicalGlorykillSpeed*.45f;
+    for(unsigned hand=0;hand<2;++hand){
+        auto& guard=s.physicalPunchReach[hand];
+        const bool before=guard.latched;
+        const auto& pose=hand==0?s.rightGripController:s.leftGripController;
+        const auto& aim=*punchControllers[hand];
+        const bool tracked=pose.valid&&pose.positionTracked&&aim.valid&&aim.linearVelocityValid
+            &&s.trackingHeadPositionValid&&s.headZeroValid&&s.headZeroPositionValid
+            &&(!sphere||s.vrHandMenu.spatialFrame.valid);
+        kharvox::PunchReachPoint p{},future{};
+        float speed=0.f;
+        if(tracked&&reachEnabled){
+            const auto c=kharvox::vrLiveZoneCenter(wheelCfg,hand==0?kharvox::VrLiveCapture::WheelRight:kharvox::VrLiveCapture::WheelLeft);
+            const auto point=gunslingerHandPoint(pose,hand==0);
+            auto projected=pose;
+            const auto v=pose.linearVelocityValid?pose.linearVelocity:aim.linearVelocity;
+            projected.position={pose.position.x+v.x*.10f,pose.position.y+v.y*.10f,pose.position.z+v.z*.10f};
+            const auto next=gunslingerHandPoint(projected,hand==0);
+            p={point.x-c.x,point.y-c.y,point.z-c.z};
+            future={next.x-c.x,next.y-c.y,next.z-c.z};
+            const auto& av=aim.linearVelocity;
+            speed=kharvox::classifyPhysicalPunch(av.x,av.y,av.z,s.physicalGlorykillSpeed).speed;
+        }
+        // Legacy wheel entry box is .48 x .54 x .585; spatial mode is a
+        // .25 m radius sphere. The calibrated centre is shared with wheel input.
+        reachProtected[hand]=kharvox::updatePunchReachGuard(guard,reachEnabled,tracked,
+            s.headZoneEntered[hand],sphere,kharvox::vrLiveHipRadius(),{.24f,.27f,.2925f},
+            p,future,speed,rearmThreshold);
+        if(before!=guard.latched)
+            log(std::string("[PHYSICAL-GK-REACH] ")+punchHandNames[hand]+(guard.latched?" protected":" rearmed"));
+        if(reachProtected[hand])s.physicalPunchArmed[hand]=false;
+    }
     if(!physicalPunchContext){
         s.physicalPunchArmed={false,false};
     }else{
@@ -4748,7 +4787,7 @@ void updateGameplayActions(XrTime displayTime){
             const auto& velocity=controller.linearVelocity;
             const auto strike=kharvox::classifyPhysicalPunch(velocity.x,velocity.y,velocity.z,punchThreshold);
             if(!strike.valid){s.physicalPunchArmed[hand]=false;continue;}
-            if(s.behindHeadWheelActive){s.physicalPunchArmed[hand]=false;continue;}
+            if(reachProtected[hand]||s.behindHeadWheelActive){s.physicalPunchArmed[hand]=false;continue;}
             if(strike.speed<=rearmSpeed)s.physicalPunchArmed[hand]=true;
             if(!s.physicalPunchArmed[hand]||strike.speed<punchThreshold||displayTime<s.physicalPunchCooldownUntil)continue;
             s.physicalPunchArmed={false,false};
