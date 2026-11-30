@@ -104,18 +104,18 @@ float punchSpeedMetersPerSec{2.8f};
     int punchRingRadius{210};
     int punchHands{2}; // 0 right, 1 left, 2 both
     bool deathCounterEnabled{}; // optional: never clutter the headset by default
-    int deathCounterCorner{1}; // 0..3 legacy corners; 100..219 fine grid positions
+    int deathCounterCorner{statsPixelPosition(8,150)}; // deaths: upper left
     bool deathStatisticsEnabled{};
-    int deathStatisticsCorner{0}; // fresh install defaults opposite Campaign Deaths
+    int deathStatisticsCorner{statsPixelPosition(8,80)};
     bool campaignTimerEnabled{};
-    int campaignTimerCorner{3}; // fresh install bottom right; existing saved values take priority
+    int campaignTimerCorner{statsPixelPosition(726,150)}; // times: upper right; saved values take priority
     bool sessionTimerEnabled{}; // session elapsed is NOT persisted, only this display preference
-    int sessionTimerCorner{2};
+    int sessionTimerCorner{statsPixelPosition(726,80)};
     // Level readouts remain opt-in; records are stored separately.
     std::array<bool,3> levelDisplayEnabled{{false,false,false}};
-    std::array<int,3> levelDisplayPosition{{statsPixelPosition(726,80),statsPixelPosition(726,10),statsPixelPosition(365,10)}};
+    std::array<int,3> levelDisplayPosition{{statsPixelPosition(726,10),statsPixelPosition(726,220),statsPixelPosition(8,10)}};
     std::array<bool,5> killDisplayEnabled{{false,false,false,false,false}};
-    std::array<int,5> killDisplayPosition{{statsPixelPosition(480,220),statsPixelPosition(8,150),statsPixelPosition(8,220),statsPixelPosition(8,290),statsPixelPosition(8,10)}};
+    std::array<int,5> killDisplayPosition{{statsPixelPosition(367,10),statsPixelPosition(367,80),statsPixelPosition(367,150),statsPixelPosition(367,220),statsPixelPosition(367,290)}};
     bool killStreakIndicator{true};
     bool levelSummaryEnabled{true};
     bool statsHudEnabled{true};
@@ -226,9 +226,9 @@ inline VrLiveSettings vrStatsRecordLayout(const VrLiveSettings& saved,bool recor
     if(recording){
         vrStatsSetEnabled(result,4,true);
         if(vrStatsPositionsOverlap(4,vrStatsCorner(result,4),7,vrStatsCorner(result,7)))
-            result.killDisplayPosition[0]=statsPixelPosition(480,220);
+            result.killDisplayPosition[0]=statsPixelPosition(367,10);
         if(vrStatsPositionsOverlap(4,vrStatsCorner(result,4),7,vrStatsCorner(result,7)))
-            result.killDisplayPosition[0]=statsPixelPosition(8,480);
+            result.killDisplayPosition[0]=statsPixelPosition(367,360);
         vrStatsSetEnabled(result,7,true);
     }
     return result;

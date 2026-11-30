@@ -271,6 +271,11 @@ int main(){
     assert(vrStatsSetCorner(read,1,statsPixelPosition(118,349)));
     assert(vrStatsSetEnabled(read,1,true)&&!vrStatsEnabled(read,3));
     VrLiveSettings recordPrefs{};
+    assert(vrStatsCorner(recordPrefs,6)==statsPixelPosition(8,10));
+    assert(vrStatsCorner(recordPrefs,7)==statsPixelPosition(367,10));
+    assert(vrStatsCorner(recordPrefs,4)==statsPixelPosition(726,10));
+    for(int i=0;i<kVrStatsItemCount;++i)for(int j=i+1;j<kVrStatsItemCount;++j)
+        assert(!vrStatsPositionsOverlap(i,vrStatsCorner(recordPrefs,i),j,vrStatsCorner(recordPrefs,j)));
     assert(!vrStatsEnabled(recordPrefs,4)&&!vrStatsEnabled(recordPrefs,7));
     const auto customTime=statsPixelPosition(600,300);
     assert(vrStatsSetCorner(recordPrefs,4,customTime));
