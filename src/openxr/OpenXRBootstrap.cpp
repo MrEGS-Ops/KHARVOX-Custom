@@ -323,7 +323,7 @@ struct State {
     bool physicalGlorykillEnabled{};
     float physicalGlorykillSpeed{2.8f};
     PhysicalGlorykillHands physicalGlorykillHands{PhysicalGlorykillHands::Both};
-    std::array<kharvox::PhysicalPunchGesture,2> physicalPunchGestures{};
+    std::array<bool,2> physicalPunchArmed{};
     XrTime physicalPunchCooldownUntil{};
     XrTime boxingPoseStartedAt{},headFocusHeldUntil{};
     bool boxingHeadFocus{};
@@ -2017,11 +2017,11 @@ void configurePhysicalGlorykill(){
     if(!_stricmp(hands,"left"))s.physicalGlorykillHands=PhysicalGlorykillHands::Left;
     else if(!_stricmp(hands,"right"))s.physicalGlorykillHands=PhysicalGlorykillHands::Right;
     else s.physicalGlorykillHands=PhysicalGlorykillHands::Both;
-    s.physicalPunchGestures={};
+    s.physicalPunchArmed={false,false};
     s.physicalPunchCooldownUntil=0;
     std::ostringstream o;
     o<<"[INPUT] Physical Glorykill "<<(s.physicalGlorykillEnabled?"ENABLED":"disabled")
-     <<" gesture=straight_thrust speedThreshold="<<s.physicalGlorykillSpeed<<"m/s hands="
+     <<" speedThreshold="<<s.physicalGlorykillSpeed<<"m/s hands="
      <<(s.physicalGlorykillHands==PhysicalGlorykillHands::Left?"left":s.physicalGlorykillHands==PhysicalGlorykillHands::Right?"right":"both");
     log(o.str());
 }
@@ -3716,7 +3716,7 @@ void updateGameplayActions(XrTime displayTime){
         updateVirtualButtons(false,false,false,false,false,false,false,false,false,false,false,false,false);
         s.meleePressed=false;s.usePulseUntil=0;s.meleePulseUntil=0;
         s.physicalPunchPulseUntil=0;
-        s.physicalPunchGestures={};s.physicalPunchCooldownUntil=0;
+        s.physicalPunchArmed={false,false};s.physicalPunchCooldownUntil=0;
         s.boxingPoseStartedAt=0;s.headFocusHeldUntil=0;s.boxingHeadFocus=false;
         KharvoxCameraSetFocusHandPose(nullptr,nullptr,false);
         KharvoxCameraResetCombatTimeDilation();
@@ -4734,32 +4734,24 @@ void updateGameplayActions(XrTime displayTime){
     const std::array<const ControllerPose*,2> punchControllers{{&s.rightController,&s.leftController}};
     const std::array<const char*,2> punchHandNames{{"right","left"}};
     if(!physicalPunchContext){
-        s.physicalPunchGestures={};
+        s.physicalPunchArmed={false,false};
     }else{
         const float punchThreshold=s.physicalGlorykillSpeed;
+        const float rearmSpeed=punchThreshold*.45f;
         for(size_t hand=0;hand<punchControllers.size();++hand){
             const bool handAllowed=hand==0
                 ?s.physicalGlorykillHands!=PhysicalGlorykillHands::Left
                 :s.physicalGlorykillHands!=PhysicalGlorykillHands::Right;
-            auto& gesture=s.physicalPunchGestures[hand];
-            const auto& aim=*punchControllers[hand];
-            const auto& grip=hand==0?s.rightGripController:s.leftGripController;
-            const bool tracked=handAllowed&&aim.valid&&aim.positionTracked&&grip.valid&&grip.positionTracked
-                &&s.trackingHeadPositionValid&&!s.behindHeadWheelActive;
-            const auto relative=subtractVector(grip.position,s.trackingHeadPosition);
-            const auto axis=rotateVector(aim.orientation,{0.f,0.f,-1.f});
-            const auto strike=kharvox::updatePhysicalPunch(gesture,displayTime,
-                {relative.x,relative.y,relative.z},{axis.x,axis.y,axis.z},punchThreshold,tracked);
-            if(strike.reportRejected){
-                std::ostringstream reject;
-                reject<<"[PHYSICAL-GK-GESTURE] "<<punchHandNames[hand]<<" rejected speed="<<strike.speed
-                    <<" travel="<<strike.distance<<" straightness="<<strike.straightness
-                    <<" alignment="<<strike.alignment<<" acceleration="<<strike.acceleration
-                    <<" axis_stability="<<strike.axisStability;
-                log(reject.str());
-            }
-            if(!strike.triggered||displayTime<s.physicalPunchCooldownUntil)continue;
-            s.physicalPunchGestures={};
+            if(!handAllowed){s.physicalPunchArmed[hand]=false;continue;}
+            const auto& controller=*punchControllers[hand];
+            if(!controller.valid||!controller.linearVelocityValid){s.physicalPunchArmed[hand]=false;continue;}
+            const auto& velocity=controller.linearVelocity;
+            const auto strike=kharvox::classifyPhysicalPunch(velocity.x,velocity.y,velocity.z,punchThreshold);
+            if(!strike.valid){s.physicalPunchArmed[hand]=false;continue;}
+            if(s.behindHeadWheelActive){s.physicalPunchArmed[hand]=false;continue;}
+            if(strike.speed<=rearmSpeed)s.physicalPunchArmed[hand]=true;
+            if(!s.physicalPunchArmed[hand]||strike.speed<punchThreshold||displayTime<s.physicalPunchCooldownUntil)continue;
+            s.physicalPunchArmed={false,false};
             s.physicalPunchCooldownUntil=displayTime+350000000;
             std::ostringstream o;
             // Chainsaw gestures exclusively own the kill timescale during a
@@ -4773,8 +4765,7 @@ void updateGameplayActions(XrTime displayTime){
                  <<" punch -> native JOY8 melee/glory pulse speed="
                  <<std::fixed<<std::setprecision(2)<<strike.speed
                  <<"m/s threshold="
-                 <<s.physicalGlorykillSpeed<<"m/s travel="<<strike.distance<<" straightness="<<strike.straightness
-                 <<" alignment="<<strike.alignment<<" acceleration="<<strike.acceleration<<" axis_stability="<<strike.axisStability;
+                 <<s.physicalGlorykillSpeed<<"m/s";
             }else{
                 continue;
             }

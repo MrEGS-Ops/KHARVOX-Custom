@@ -281,7 +281,7 @@ void applyVrLiveModRuntimeState(){
     const bool physicalGK=enabled(VrLiveMod::PhysicalGloryKills,
         s.vrDesktopPhysicalGk);
     if(physicalGK!=s.physicalGlorykillEnabled){
-        s.physicalPunchGestures={};
+        s.physicalPunchArmed={false,false};
         s.physicalPunchPulseUntil=0;
     }
     s.physicalGlorykillEnabled=physicalGK;
