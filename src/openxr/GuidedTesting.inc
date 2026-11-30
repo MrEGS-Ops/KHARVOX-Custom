@@ -201,7 +201,7 @@ bool guidedKillSample(bool first){
     g.previous=match?"Candidate delta observed; verify action":positive>0?"Partial delta; continue":"READY - waiting for kill delta";
     return match;
 }
-bool guidedBodySample(){
+bool guidedBodySample(bool rightGripDown,bool leftGripDown){
     const auto& m=s.vrHandMenu;
     auto& g=guidedRun;
     if(!s.head.valid||!s.trackingHeadPositionValid){g.previous="Tracking unavailable";g.sampleAt=0;return false;}
@@ -257,7 +257,7 @@ bool guidedBodySample(){
     using ZoneCapture=kharvox::VrLiveCapture;
     const auto& zoneCfg=gunslingerPositionSettings();
     for(int side=0;side<2;++side){
-        const bool down=readFloatAction(side==0?s.rightWeaponGrip:s.leftWeaponGrip)>.55f;
+        const bool down=side==0?rightGripDown:leftGripDown;
         if(down!=g.anchorGripPrevious[side]){
             g.anchorGripPrevious[side]=down;
             const auto& hand=side==0?s.rightGripController:s.leftGripController;
@@ -311,7 +311,7 @@ bool guidedBodySample(){
     log("[GUIDED-TEST] [BODY-MOTION] speed_deg_s="+std::to_string(g.bodySpeed)+" error_deg="+std::to_string(g.bodyError)+" peak_speed="+std::to_string(g.bodyMaxSpeed)+" peak_error="+std::to_string(g.bodyMaxError)+" motion_to_zone_ms="+std::to_string(g.bodyDelayMs)+" phase="+std::to_string(g.bodyPhase));
     return actionEvidence;
 }
-void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObjectGripFeedback& feedback,unsigned long long generation){
+void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObjectGripFeedback& feedback,unsigned long long generation,bool rightGripDown,bool leftGripDown){
     auto& g=guidedRun;auto& m=s.vrHandMenu;
     const auto now=GetTickCount64();
     const auto evidence=KharvoxCameraGuidedEvidence();
@@ -350,7 +350,7 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
     }
     g.elapsed+=dt;
     bool observed=false;
-    if(event==GuideManual){if(g.id==18)observed=guidedBodySample();else if(!g.lastSample||now-g.lastSample>=250){const bool first=!g.lastSample;g.lastSample=now;observed=guidedKillSample(first);}}
+    if(event==GuideManual){if(g.id==18)observed=guidedBodySample(rightGripDown,leftGripDown);else if(!g.lastSample||now-g.lastSample>=250){const bool first=!g.lastSample;g.lastSample=now;observed=guidedKillSample(first);}}
     else if(event==GuideGrip)observed=grip;
     else if(event==GuideHold)observed=held&&feedback.nativeMotionVerified;
     else if(event==GuideRelease)observed=evidence.releaseCount!=g.releaseBase;

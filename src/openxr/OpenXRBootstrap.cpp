@@ -5401,7 +5401,8 @@ void updateGameplayActions(XrTime displayTime){
     KharvoxObjectGripFeedback objectFeedback{};
     const bool objectHeld=KharvoxCameraReadObjectGrip(objectFeedback);
     if(objectHeld)s.objectGripLastFeedbackAtMs=GetTickCount64();
-    guidedTick(gameplay,supportGripDown,ordinaryNativeMeleeDown,objectHeld,objectFeedback,discoveryGeneration);
+    guidedTick(gameplay,supportGripDown,ordinaryNativeMeleeDown,objectHeld,objectFeedback,discoveryGeneration,
+        readFloatAction(s.rightWeaponGrip)>.55f,readFloatAction(s.leftWeaponGrip)>.55f);
     guidedApplyResearchSelection(gameplay);
     const bool objectMode=s.vrHandMenu.objectDiscoveryActive()
         &&gameplay&&s.trackingHeadPositionValid
