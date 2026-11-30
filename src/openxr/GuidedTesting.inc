@@ -6,7 +6,7 @@ enum GuidedEvent:unsigned {GuideScan,GuideMotion,GuideGrip,GuideHold,GuideReleas
 GuidedPlan guidedPlan(unsigned id){
     using S=GuidedStep;
     if(id==17)return {"KILL COUNTER",{{S{"Baseline: wait without killing anything; check candidate values",GuideManual},S{"Kill one demon with a normal weapon",GuideManual},S{"Kill one demon with a headshot; then another weapon / species",GuideManual},S{"Perform one Glory Kill",GuideManual},S{"Perform one chainsaw kill",GuideManual},S{"Kill one demon using an explosive barrel",GuideManual},S{"Kill multiple demons in one attack; note how many",GuideManual},S{"Observe infighting or an environmental death without player damage",GuideManual},S{"Leave an enemy alive and cross a despawn / encounter boundary if possible",GuideManual},S{"Die or reload a checkpoint; observe reset / rollback without a new kill",GuideManual},S{"Re-kill a demon after reload; then restart or change level",GuideManual}}},11};
-    if(id==18&&s.vrHandMenu.anchorFreePlay)return {"ANCHOR FREE PLAY",{{S{"Fight normally; draw and holster. Record or end when ready.",GuideManual}}},1};
+    if(id==18&&s.vrHandMenu.anchorFreePlay)return {"ANCHOR FREE PLAY",{{S{"Fight normally. Mark an issue if a draw feels wrong; finish when ready.",GuideManual}}},1};
     if(id==18)return {"BODY / WEAPON ANCHOR",{{S{"Face forward and keep still for the baseline.",GuideManual},S{"Head only: left 25 deg, centre; right 25 deg, centre.",GuideManual},S{"Head only: left 45 deg, centre; right 45 deg, centre.",GuideManual},S{"Head only: left 60 deg, centre; right 60 deg, centre.",GuideManual},S{"Glance 70-85 deg, hold three seconds, then return.",GuideManual},S{"Turn past 85 deg comfortably, then return.",GuideManual},S{"Turn your body, use stick turn and crouch; check rings.",GuideManual},S{"Holster and draw on both sides; use the behind-head wheel.",GuideManual},S{"Try both primary calibrations and temporary support Grip.",GuideManual},S{"Save with matching trigger; try alt fire and cancel.",GuideManual}}},10};
     if(id<5){
         const char* titles[]{"OBJECT DISCOVERY","GRAPPLE GRAB","ORIGINAL MELEE","PISTOL GRAPPLE","DYNAMIC SURFACE OFFSET"};
@@ -34,6 +34,7 @@ struct GuidedRun {
     std::array<std::int64_t,12> killBase{},killGloryBase{},killLast{},killGloryLast{};
     std::array<std::uintptr_t,12> killData{};
     std::array<bool,12> killValid{};
+    std::array<bool,2> anchorGripPrevious{};
 };
 GuidedRun guidedRun{};
 constexpr int guideX=94,guideY=12,guideW=772,guideH=228;
@@ -252,6 +253,28 @@ bool guidedBodySample(){
     }else if(g.step==6){actionEvidence=g.bodyPeak>=60.f||g.bodyMaxDisplacement>=.20f;g.previous=actionEvidence?"Motion captured; verify body turn manually":"Waiting for body turn or crouch";}
     else if(g.step==7){actionEvidence=m.anchorHipEvents!=g.hipBase&&m.anchorWheelEvents!=g.wheelBase;g.previous="Hip events "+std::to_string(m.anchorHipEvents-g.hipBase)+"  Wheel entries "+std::to_string(m.anchorWheelEvents-g.wheelBase);}
     else {actionEvidence=m.anchorCalibrationEvents!=g.calibrationBase;g.previous=actionEvidence?"Calibration transition recorded; verify manually":"Waiting for calibration action";}
+    // Nearby grip events are intent candidates, never automatically labelled failures.
+    using ZoneCapture=kharvox::VrLiveCapture;
+    const auto& zoneCfg=gunslingerPositionSettings();
+    for(int side=0;side<2;++side){
+        const bool down=readFloatAction(side==0?s.rightWeaponGrip:s.leftWeaponGrip)>.55f;
+        if(down!=g.anchorGripPrevious[side]){
+            g.anchorGripPrevious[side]=down;
+            const auto& hand=side==0?s.rightGripController:s.leftGripController;
+            if(hand.valid&&hand.positionTracked){
+                const auto p=gunslingerHandPoint(hand,side==0);
+                const auto distance=[&](ZoneCapture target){
+                    const auto c=kharvox::vrLiveZoneCenter(zoneCfg,target);
+                    const float dx=p.x-c.x,dy=p.y-c.y,dz=p.z-c.z;
+                    return std::sqrt(dx*dx+dy*dy+dz*dz);
+                };
+                const float hip=distance(side==0?ZoneCapture::HipRight:ZoneCapture::HipLeft);
+                const float wheel=distance(side==0?ZoneCapture::WheelRight:ZoneCapture::WheelLeft);
+                if(std::min(hip,wheel)<.5f)
+                    log("[GUIDED-TEST] [BODY-GRIP-CANDIDATE] side="+std::to_string(side)+" pressed="+std::to_string(down)+" hip_m="+std::to_string(hip)+" wheel_m="+std::to_string(wheel)+" hip_inside="+std::to_string(s.hipZoneEntered[side])+" wheel_inside="+std::to_string(s.headZoneEntered[side])+" intent_unverified=1");
+            }
+        }
+    }
     if(g.lastSample&&now-g.lastSample<50)return actionEvidence;
     g.lastSample=now;
     log("[GUIDED-TEST] [BODY-ANCHOR] step="+std::to_string(guidedRun.step+1)+
@@ -368,6 +391,10 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
         m.activationInvestigator=false;m.releaseInvestigator=false;
         g.finished|=g.activeMask;g.queued=0;g.id=99;g.completeAt=0;return;
     }
+    if(g.id==18&&m.anchorFreePlay&&command==3){
+        log("[GUIDED-TEST] [BODY-USER-ISSUE] mode="+std::to_string(m.anchorResearchMode)+" elapsed_ms="+std::to_string(g.elapsed)+" head="+std::to_string(g.bodyHead)+" zone="+std::to_string(g.bodyZone)+" error="+std::to_string(g.bodyError));return;
+    }
+    if(g.id==18&&m.anchorFreePlay&&command==2){guidedAdvance(g.observed,evidence,now);return;}
     const bool controlManual=g.id==17&&(g.step==7||g.step==8)&&g.baselineReady&&g.sampleValid;
     if(g.id>=17&&command==3&&!g.observed&&!controlManual){log("[GUIDED-TEST] no action evidence; record refused");return;}
     if(controlManual&&command==3)log("[GUIDED-TEST] control action manually confirmed; candidate change="+std::to_string(g.killChanged));
