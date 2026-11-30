@@ -17,6 +17,12 @@ int main(){
     static_assert(kharvox::levelRunCountdownNumber(1000,3000)==1);
     static_assert(kharvox::levelRunCountdownNumber(1000,4000)==0);
     static_assert(kharvox::levelRunCountdownNumber(0,1000)==0);
+    static_assert(kharvox::levelRunNoticeOpacity(1000,1000,true)==1.f);
+    static_assert(kharvox::levelRunNoticeOpacity(1000,1500,true)==.5f);
+    static_assert(kharvox::levelRunNoticeOpacity(1000,2000,true)==1.f);
+    static_assert(kharvox::levelRunNoticeOpacity(1000,4000,true)==0.f);
+    static_assert(kharvox::levelRunNoticeOpacity(4000,4800,false)==.5f);
+    static_assert(kharvox::levelRunNoticeOpacity(4000,5600,false)==0.f);
 
     using namespace kharvox;
     KillStats kills{};observeKillStats(kills,1,1,10,100);

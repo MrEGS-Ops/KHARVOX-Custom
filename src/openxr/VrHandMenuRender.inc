@@ -122,7 +122,8 @@ void paintVrHandMenu() {
     const int countdown=kharvox::levelRunCountdownNumber(s.levelCountdownStartedMs,noticeNow);
     const bool countdownView=statsGameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&countdown>0;
     const bool startNotice=countdownView||(statsGameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&s.levelProgress.armed
-        &&s.levelStartNoticeMs&&noticeNow>=s.levelStartNoticeMs&&noticeNow-s.levelStartNoticeMs<1600);
+        &&s.levelStartNoticeMs&&noticeNow>=s.levelStartNoticeMs&&noticeNow-s.levelStartNoticeMs<kharvox::levelRunGoNoticeMs);
+    const float startOpacity=kharvox::levelRunNoticeOpacity(countdownView?s.levelCountdownStartedMs:s.levelStartNoticeMs,noticeNow,countdownView);
     constexpr int startX=320,startY=552,startW=320,startH=78;
     std::array<bool,kharvox::kVrStatsItemCount> statsVisible{};
     std::array<int,kharvox::kVrStatsItemCount> statsCorners{};
@@ -1554,8 +1555,8 @@ void paintVrHandMenu() {
                          if(dy>=startH-8&&dx<=dy-(startH-8))return 0;
                          const auto base=statBackground(0.f);
                          const bool background=src[b]==GetBValue(base)&&src[b+1]==GetGValue(base)&&src[b+2]==GetRValue(base);
-                         if(!background&&dx>=24&&dx<220&&dy>=5&&dy<startH-5)return 245;
-                         return int(225*std::clamp(float(startW-dx)/std::max(1.f,startW*.55f),0.f,1.f));
+                         if(!background&&dx>=24&&dx<220&&dy>=5&&dy<startH-5)return int(245*startOpacity+.5f);
+                         return int(225*startOpacity*std::clamp(float(startW-dx)/std::max(1.f,startW*.55f),0.f,1.f)+.5f);
                      }
                     if(!statsLiveView)return 0;
                     for(int i=0;i<kharvox::kVrStatsItemCount;++i){

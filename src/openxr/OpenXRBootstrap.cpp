@@ -490,6 +490,7 @@ struct State {
     kharvox::LevelProgress levelProgress{};
     std::uint64_t levelRecordStartGeneration{},levelRecordKillBaseline{},levelStartNoticeMs{};
     std::uint64_t levelCountdownStartedMs{},levelCountdownGeneration{},levelCountdownDeaths{};
+    int levelCountdownLastCue{};
     // Display-only, monotonic five-second completion toast; never persisted.
     std::atomic<std::uint64_t> levelResultNoticeStartedAtMs{};
     kharvox::LevelSummary levelSummary{};
@@ -3498,9 +3499,9 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
             &&!KharvoxHudDeathMenuActive()&&!KharvoxHudFullscreenMenuActive()
             &&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed
             &&generation==s.levelCountdownGeneration&&deaths==s.levelCountdownDeaths;
-        if(!valid){s.levelCountdownStartedMs=0;log("[LEVEL-STATS] run countdown cancelled");}
+        if(!valid){s.levelCountdownStartedMs=0;s.levelCountdownLastCue=0;log("[LEVEL-STATS] run countdown cancelled");}
         else if(now>=s.levelCountdownStartedMs&&now-s.levelCountdownStartedMs>=kharvox::levelRunCountdownMs){
-            s.levelCountdownStartedMs=0;
+            s.levelCountdownStartedMs=0;s.levelCountdownLastCue=0;
             const int detected=readCurrentNativeMission();
             const std::string key=detected>=0?kharvox::kCampaignMissions[detected].key:"";
             if(kharvox::levelProgressStartAttempt(progress,key,now)){
@@ -3509,9 +3510,15 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
                 s.observedSessionDeaths=deaths;
                 s.levelStartNoticeMs=now;
                 s.vrLiveSettings.statsHudEnabled=true;
-                kharvox::queueMenuSaveCue(s.configSaveCues,true,true,now);
+                kharvox::queueCalibrationSaveCue(s.configSaveCues,true,true,now);
                 s.levelResultNoticeStartedAtMs.store(0,std::memory_order_release);
                 log("[LEVEL-STATS] GO; level run started");
+            }
+        }else{
+            const int digit=kharvox::levelRunCountdownNumber(s.levelCountdownStartedMs,now);
+            if(digit>0&&digit!=s.levelCountdownLastCue){
+                s.levelCountdownLastCue=digit;
+                kharvox::queueMenuSaveCue(s.configSaveCues,true,true,now);
             }
         }
     }

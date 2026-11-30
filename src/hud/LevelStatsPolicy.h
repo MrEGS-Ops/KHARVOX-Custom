@@ -192,6 +192,18 @@ inline constexpr int levelRunCountdownNumber(std::uint64_t start,std::uint64_t n
     if(!start||now<start||now-start>=levelRunCountdownMs)return 0;
     return int((levelRunCountdownMs-(now-start)+999)/1000);
 }
+// Each digit appears immediately at full intensity, then fades to zero
+// before the next second. GO uses the same envelope over its own duration.
+inline constexpr std::uint64_t levelRunGoNoticeMs=1600;
+inline constexpr float levelRunNoticeOpacity(std::uint64_t start,std::uint64_t now,bool countdown) noexcept {
+    if(!start||now<start)return 0.f;
+    const auto age=now-start;
+    if(countdown){
+        if(age>=levelRunCountdownMs)return 0.f;
+        return 1.f-float(age%1000)/1000.f;
+    }
+    return age<levelRunGoNoticeMs?1.f-float(age)/float(levelRunGoNoticeMs):0.f;
+}
 struct LevelProgress {
     CampaignRunTime time{};
     std::uint64_t deaths{};

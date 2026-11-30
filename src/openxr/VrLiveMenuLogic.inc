@@ -546,6 +546,7 @@ bool handleVrLevelRecordTrack(int /*missionIndex*/){
         return true; // First press only arms confirmation; time is unchanged.
     }
     s.levelCountdownStartedMs=now;
+    s.levelCountdownLastCue=0;
     s.levelCountdownGeneration=KharvoxCameraLevelTransitionGeneration();
     s.levelCountdownDeaths=KharvoxHudCampaignSessionDeaths();
     s.levelStartNoticeMs=0;
