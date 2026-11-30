@@ -318,6 +318,9 @@ inline bool vrLiveWheelInside(VrLivePoint p,bool expanded,VrLivePoint shift){
 }
 // Gunslinger calibration previews use the same head-relative zone coordinates
 // as live detection. During a Grip drag only the temporary draft changes.
+inline constexpr bool vrLiveZoneSaveLeft(VrLiveCapture target) noexcept {
+    return target==VrLiveCapture::HipLeft||target==VrLiveCapture::WheelLeft;
+}
 inline constexpr bool vrLiveIsGunslingerCapture(VrLiveCapture target) noexcept {
     return target==VrLiveCapture::HipRight||target==VrLiveCapture::HipLeft
         ||target==VrLiveCapture::WheelRight||target==VrLiveCapture::WheelLeft;

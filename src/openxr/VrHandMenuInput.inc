@@ -788,7 +788,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                 ||m.liveCapture==kharvox::VrLiveCapture::CrouchLowered;
             if(crouch&&m.crouchAwaitRelease){
                 if(!rightTrigger&&!menuA)m.crouchAwaitRelease=false;
-            }else if(triggerEdge||(crouch&&aEdge))captureVrLivePosition();
+            }else if((kharvox::vrLiveZoneSaveLeft(m.liveCapture)?leftTriggerEdge:triggerEdge)||(crouch&&aEdge))captureVrLivePosition();
         }else if(m.weaponCalibrationStage&&([&]{
             vrMenuRayTarget(m.cursorX,m.cursorY,displayTime);
             const auto kind=KharvoxWeaponCurrentKind();

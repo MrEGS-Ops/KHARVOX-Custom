@@ -541,7 +541,7 @@ struct VrHandMenuState {
     bool recordSortDeaths{}; // TIME or DEATHS ranking; no duplicate counters
     int pendingStatsReset{-1}; // second press required for destructive reset
     VrLiveCapture liveCapture{VrLiveCapture::None};
-    VrLivePoint gunslingerZoneDraft{}; // temporary position; only RT commits
+    VrLivePoint gunslingerZoneDraft{}; // temporary position; matching physical trigger commits
     bool gunslingerZoneDraftValid{};
     bool gunslingerZoneMoving{}; // true only while matching Grip held
     VrZonePreviewCue gunslingerZonePreviewCue{};

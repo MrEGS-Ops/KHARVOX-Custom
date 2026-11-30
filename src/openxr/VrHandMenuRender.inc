@@ -1304,7 +1304,7 @@ void paintVrHandMenu() {
             :"Move support hand into desired grip position";
         calibrationText(guideX+14,top+48,guideW-28,50,instruction);
         SelectObject(dc,regular);
-        calibrationText(guideX+14,top+104,guideW-28,50,object?"RT: SAVE   B: CANCEL / DROP   GRIP + OFFHAND TRIGGER: RESET":m.weaponCalibrationStage==3?(m.calibrationStartedLeft?"RT: CONTINUE   LT / B: FINISH":"LT: CONTINUE   RT / B: FINISH"):!zone&&!crouch&&!m.rightHand?"LT: SAVE / NEXT    B: CANCEL CURRENT STAGE":"RT: SAVE / NEXT    B: CANCEL CURRENT STAGE");
+        calibrationText(guideX+14,top+104,guideW-28,50,object?"RT: SAVE   B: CANCEL / DROP   GRIP + OFFHAND TRIGGER: RESET":m.weaponCalibrationStage==3?(m.calibrationStartedLeft?"RT: CONTINUE   LT / B: FINISH":"LT: CONTINUE   RT / B: FINISH"):(zone?!rightZone:!crouch&&!m.rightHand)?"LT: SAVE / NEXT    B: CANCEL CURRENT STAGE":"RT: SAVE / NEXT    B: CANCEL CURRENT STAGE");
     }
     // Render the same right-controller pointer on BOTH the main mods page
     // and weapon calibration page. Hit testing already supports both.
