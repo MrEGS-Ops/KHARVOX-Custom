@@ -1223,9 +1223,10 @@ void paintVrHandMenu() {
         wrap(guideX+14,guideY+5,guideW-28,38,std::string(plan.title)+" / "+phase+queue+"  "+std::to_string(std::min(g.step+1,plan.count))+"/"+std::to_string(plan.count),RGB(84,233,214));
         const std::string& previous=g.previous;
         if(!previous.empty())wrap(guideX+14,guideY+46,guideW-28,46,previous,
-            previous.find("SKIP")==0?RGB(255,204,128):RGB(128,255,177));
+            g.id>=17?(g.observed?RGB(128,255,177):g.baselineReady?RGB(84,233,214):RGB(255,204,128)):previous.find("SKIP")==0?RGB(255,204,128):RGB(128,255,177));
         const std::string next=g.completeAt?"Module finished; see log for evidence":plan.steps[g.step].text;
-        wrap(guideX+14,guideY+100,guideW-28,72,next,g.completeAt?RGB(128,255,177):white);
+        wrap(guideX+14,guideY+96,guideW-28,g.id==17?48:72,next,g.completeAt?RGB(128,255,177):white);
+        if(g.id==17&&!g.detail.empty())write(guideX+14,guideY+149,g.detail,RGB(84,233,214));
         fill(guideX+12,guideY+176,guideW-24,3,RGB(58,70,79));
         fill(guideX+12,guideY+176,static_cast<int>((guideW-24)*g.step/plan.count),3,RGB(55,209,214));
         if(guidedResponseVisible()){

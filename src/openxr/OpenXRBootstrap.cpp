@@ -1679,7 +1679,10 @@ void updateHeadPose(const XrViewState& viewState,XrTime displayTime,bool nativeP
         const auto now=GetTickCount64();
         if(now-lastAnchorCalibrationSample>=250){
             lastAnchorCalibrationSample=now;
-            const auto& m=s.vrHandMenu;
+            auto& m=s.vrHandMenu;
+            static unsigned lastState=~0u;
+            const unsigned state=(m.weaponCalibrationStage<<8)|(unsigned(m.liveCapture)<<16)|(m.supportPreviewHeld?1u:0u)|(m.gunslingerZoneMoving?2u:0u)|(m.calibrationAlternateProfile?4u:0u);
+            if(state!=lastState){++m.anchorCalibrationEvents;lastState=state;}
             log("[GUIDED-TEST] [BODY-CALIBRATION] stage="+std::to_string(m.weaponCalibrationStage)+
                 " capture="+std::to_string(static_cast<int>(m.liveCapture))+
                 " primary_left="+std::to_string(m.calibratingWeaponLeft)+
@@ -4155,6 +4158,7 @@ void updateGameplayActions(XrTime displayTime){
         for(int side=0;side<2;++side){
             const bool insideHead=insideZone(side,s.headZoneEntered[side]);
             if(insideHead&&!s.headZoneEntered[side]){
+                if(s.vrHandMenu.manualResearchGroup==18)++s.vrHandMenu.anchorWheelEvents;
                 kharvox::queuePhysicalZoneEntryCue(
                     s.handZoneCues[kharvox::hapticOutputForPhysicalSide(side)],GetTickCount64());
             }
@@ -4471,6 +4475,7 @@ void updateGameplayActions(XrTime displayTime){
                 s.quickHolsters,side,inside,held,activeBackWeapon,
                 weaponHandAtThisHip);
             s.hipZoneEntered[side]=inside;
+            if(s.vrHandMenu.manualResearchGroup==18&&action!=kharvox::QuickHipAction::None){++s.vrHandMenu.anchorHipEvents;log("[GUIDED-TEST] [BODY-HIP] side="+std::to_string(side)+" event="+std::to_string(int(action)));}
             const auto& hipGesture=s.quickHolsters.gestures[side];
             kharvox::gunslingerHipReady(s.gunslingerTutorial,side,
                 inside&&held&&weaponHandAtThisHip&&hipGesture.assignmentArmed
