@@ -64,44 +64,69 @@ inline bool calibratedPunchDirection(const PunchDirectionProfile& p,PunchVec pos
     for(const auto& q:p.samples)if(punchDot(r,q.position)>=.8660254f&&punchDot(v,q.direction)>=.8660254f)return true;
     return false;
 }
+// One target sequence, either physical hand. Trigger owns the entire stroke.
 struct PunchCalibrationDraft {
-    int sample{},radius{210};
-    bool ready{},tracked{};
-    PunchVec start{},previous{},peakPosition{};
-    float peak{},path{};
-    std::array<PunchDirectionProfile,2> profiles{};
-    std::array<float,2*punchTargetCount> speeds{};
+    int sample{},radius{210},activeHand{-1};
+    bool tracked{};
+    PunchVec start{};
+    float peak{};
+    std::array<PunchDirectionSample,punchTargetCount> samples{};
+    std::array<int,punchTargetCount> hands{};
+    std::array<float,punchTargetCount> speeds{};
 };
-inline void punchCalibrationObserve(PunchCalibrationDraft& d,PunchVec pos,float speed,bool tracked){
-    if(!tracked||!punchFinite(pos)||!std::isfinite(speed)){d.ready=false;d.tracked=false;return;}
-    d.tracked=true;
-    if(!d.ready)return;
-    d.path+=punchLength(punchSub(pos,d.previous));d.previous=pos;
-    if(speed>d.peak&&speed<20.f){d.peak=speed;d.peakPosition=pos;}
+inline void punchCalibrationCancelStroke(PunchCalibrationDraft& d){
+    d.activeHand=-1;d.start={};d.peak=0.f;
 }
-inline bool punchCalibrationConfirm(PunchCalibrationDraft& d,PunchVec pos){
-    if(!d.tracked||d.sample>=2*punchTargetCount)return false;
-    if(!d.ready){d.start=d.previous=d.peakPosition=pos;d.peak=d.path=0;d.ready=true;return true;}
-    const auto delta=punchSub(pos,d.start);
-    const PunchDirectionSample q{punchUnit(pos),punchUnit(delta)};
-    if(punchLength(delta)<.035f||!punchSampleValid(q))return false;
-    const int hand=d.sample/punchTargetCount,index=d.sample%punchTargetCount;
-    d.profiles[hand].samples[index]=q;
-    d.speeds[d.sample]=d.peak;d.ready=false;
-    ++d.sample;
-    if(d.sample%punchTargetCount==0)d.profiles[hand].calibrated=true;
+inline bool punchCalibrationBegin(PunchCalibrationDraft& d,int hand,PunchVec pos,bool tracked){
+    if(!tracked||!punchFinite(pos)||d.activeHand>=0||hand<0||hand>1||d.sample>=punchTargetCount)return false;
+    d.activeHand=hand;d.start=pos;d.peak=0.f;return true;
+}
+inline bool punchCalibrationObserve(PunchCalibrationDraft& d,float speed,bool tracked){
+    if(d.activeHand<0)return false;
+    if(!tracked||!std::isfinite(speed)){punchCalibrationCancelStroke(d);return false;}
+    if(speed>d.peak&&speed<20.f)d.peak=speed;
     return true;
 }
+inline bool punchCalibrationRelease(PunchCalibrationDraft& d,int hand,PunchVec pos,bool tracked){
+    if(hand!=d.activeHand||hand<0)return false;
+    const auto delta=punchSub(pos,d.start);
+    const PunchDirectionSample q{punchUnit(pos),punchUnit(delta)};
+    const float peak=d.peak;
+    punchCalibrationCancelStroke(d);
+    if(!tracked||d.sample>=punchTargetCount||!punchFinite(pos)||punchLength(delta)<.035f||!punchSampleValid(q))return false;
+    d.samples[d.sample]=q;d.hands[d.sample]=hand;d.speeds[d.sample]=peak;++d.sample;return true;
+}
 inline void punchCalibrationUndo(PunchCalibrationDraft& d){
-    d.ready=false;
+    punchCalibrationCancelStroke(d);
     if(d.sample<=0)return;
-    --d.sample;const int hand=d.sample/punchTargetCount,index=d.sample%punchTargetCount;
-    d.profiles[hand].calibrated=false;d.profiles[hand].samples[index]={};d.speeds[d.sample]=0;
+    --d.sample;d.samples[d.sample]={};d.hands[d.sample]=0;d.speeds[d.sample]=0.f;
+}
+inline PunchDirectionSample mirrorPunchSample(PunchDirectionSample q){
+    q.position.x=-q.position.x;q.direction.x=-q.direction.x;return q;
+}
+inline constexpr std::array<int,punchTargetCount> punchMirrorTargets{{0,1,4,3,2,5,12,11,10,9,8,7,6}};
+inline std::array<PunchDirectionProfile,2> punchCalibrationProfiles(const PunchCalibrationDraft& d){
+    std::array<PunchDirectionProfile,2> profiles{};
+    if(d.sample!=punchTargetCount)return profiles;
+    for(int hand=0;hand<2;++hand){
+        for(int i=0;i<punchTargetCount;++i){
+            const int opposite=punchMirrorTargets[i];
+            profiles[hand].samples[i]=d.hands[i]==hand?d.samples[i]:
+                d.hands[opposite]!=hand?mirrorPunchSample(d.samples[opposite]):d.samples[i];
+        }
+        profiles[hand].calibrated=true;
+        if(!punchProfileValid(profiles[hand]))return {};
+    }
+    return profiles;
 }
 inline float punchCalibrationSpeed(const PunchCalibrationDraft& d,float fallback){
-    auto speeds=d.speeds;std::sort(speeds.begin(),speeds.end());
-    const float q=speeds[speeds.size()/4];
-    return q>.1f?std::clamp(q*.8f,.5f,5.f):fallback;
+    std::array<float,punchTargetCount> speeds{};
+    int n=0;
+    for(int i=0;i<d.sample&&i<punchTargetCount;++i)
+        if(std::isfinite(d.speeds[i])&&d.speeds[i]>.1f)speeds[n++]=d.speeds[i];
+    if(n==0)return fallback;
+    std::sort(speeds.begin(),speeds.begin()+n);
+    return std::clamp(speeds[(n-1)/4]*.8f,.5f,5.f);
 }
 inline int punchCalibrationButton(float x,float y){
     if(y<649.f||y>=704.f||x<20.f||x>=940.f)return -1;

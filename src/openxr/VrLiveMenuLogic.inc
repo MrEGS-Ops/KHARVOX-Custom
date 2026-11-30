@@ -550,6 +550,7 @@ bool handleVrLevelRecordTrack(int /*missionIndex*/){
     s.levelRecordStartGeneration=KharvoxCameraLevelTransitionGeneration();
     s.levelRecordKillBaseline=s.killStats.session;
     s.levelStartNoticeMs=now;
+    s.vrLiveSettings.statsHudEnabled=true;
     kharvox::queueMenuSaveCue(s.configSaveCues,true,true,now);
     // Beginning another attempt must not resurrect an earlier result toast.
     s.levelResultNoticeStartedAtMs.store(0,std::memory_order_release);

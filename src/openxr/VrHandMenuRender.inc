@@ -123,7 +123,7 @@ void paintVrHandMenu() {
     std::array<bool,kharvox::kVrStatsItemCount> statsVisible{};
     std::array<int,kharvox::kVrStatsItemCount> statsCorners{};
     for(int i=0;i<kharvox::kVrStatsItemCount;++i){statsVisible[i]=kharvox::vrStatsEnabled(layout,i);statsCorners[i]=kharvox::vrStatsCorner(layout,i);}
-    const bool statsLiveView=kharvox::campaignStatsCanDraw(
+    const bool statsLiveView=s.vrLiveSettings.statsHudEnabled&&kharvox::campaignStatsCanDraw(
         statsGameplay,m.mode==kharvox::VrHandMenuMode::Closed,
         firstTimeSetupView||gameplayWelcomeView,disconnectView)
         &&std::any_of(statsVisible.begin(),statsVisible.end(),
@@ -275,14 +275,14 @@ void paintVrHandMenu() {
         const auto& d=m.punchCalibration;
         SelectObject(dc,regular);write(40,20,"PHYSICAL PUNCH CALIBRATION",white);
         SelectObject(dc,smallFont);
-        if(d.sample<2*kharvox::punchTargetCount){
-            const std::string hand=d.sample<kharvox::punchTargetCount?"RIGHT":"LEFT";
-            const int target=d.sample%kharvox::punchTargetCount;
-            write(40,49,hand+" HAND  /  "+std::to_string(target+1)+" of 13",RGB(84,233,214));
+        if(d.sample<kharvox::punchTargetCount){
+            const int target=d.sample;
+            const std::string hand=d.activeHand<0?"EITHER HAND":d.activeHand==0?"RIGHT HAND":"LEFT HAND";
+            write(40,49,hand+"  /  TARGET "+std::to_string(target+1)+" of 13",RGB(84,233,214));
             write(40,75,!d.tracked?"Waiting for headset and controller tracking":
-                !d.ready?"Return to your natural ready position. Press "+hand+" TRIGGER.":
-                "Punch toward YELLOW. HOLD extended. Press "+hand+" TRIGGER.",RGB(255,225,54));
-            write(40,101,"Look at the centre. Punch naturally; do not aim your wrist.",white);
+                d.activeHand<0?"Ready position: HOLD the trigger of either hand.":
+                "PUNCH toward YELLOW. RELEASE trigger at full extension.",RGB(255,225,54));
+            write(40,101,d.activeHand<0?"Look at the centre. Choose either hand for each target.":"Keep trigger held during the punch; release BEFORE returning.",white);
             const int cx=480,cy=382,r=d.radius,k=int(r*.7071f);
             HPEN pen=CreatePen(PS_SOLID,2,RGB(76,120,135));
             auto oldPen=SelectObject(dc,pen);auto oldBrush=SelectObject(dc,GetStockObject(NULL_BRUSH));
@@ -297,9 +297,9 @@ void paintVrHandMenu() {
             }
             SelectObject(dc,oldBrush);SelectObject(dc,oldPen);DeleteObject(pen);
         }else{
-            write(40,50,"ALL 26 PUNCHES RECORDED",RGB(84,233,214));
+            write(40,50,"ALL 13 PUNCHES RECORDED",RGB(84,233,214));
             char speed[90]{};std::snprintf(speed,sizeof(speed),"Suggested speed: %.1f m/s",kharvox::punchCalibrationSpeed(d,s.vrLiveSettings.punchSpeedMetersPerSec));
-            write(40,78,speed,white);write(40,104,"RIGHT TRIGGER outside buttons: SAVE. B: CANCEL.",RGB(255,225,54));
+            write(40,78,speed,white);write(40,104,"A or RIGHT TRIGGER outside buttons: SAVE. B: CANCEL.",RGB(255,225,54));
         }
         if(!m.message.empty()){fill(20,592,920,46,RGB(18,29,38));write(40,603,m.message,white);}
         const char* buttons[]{"- RING","+ RING","RETRY","UNDO","RESTART"};
@@ -668,7 +668,7 @@ void paintVrHandMenu() {
                     const bool toggle=option.control==RadialControl::Toggle;
                     const bool on=option.mod==RadialMod::PhysicalCrouch?s.customMods.physicalCrouch:
                         option.mod==RadialMod::Gunslinger?s.gunslingerTutorial.enabled&&s.gunslingerTutorial.step<kharvox::gunslingerLessonCount:
-                        option.mod==RadialMod::Stats?s.vrLiveSettings.levelSummaryEnabled:
+                        option.mod==RadialMod::Stats?(option.action==5?s.vrLiveSettings.statsHudEnabled:s.vrLiveSettings.levelSummaryEnabled):
                         s.vrLiveSettings.gaussRequireTwoHandFire;
                     const char* hands[]{"RIGHT","LEFT","BOTH"};
                     control(x,y,w,h,"",hot,white);

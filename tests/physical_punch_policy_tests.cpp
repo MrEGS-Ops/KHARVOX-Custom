@@ -27,12 +27,28 @@ int main(){
     assert(!physicalPunchInsideHeadCone({0,-.30f,-.4f},{1,0,0},{0,0,-3}));
     assert(!physicalPunchInsideHeadCone({0,-.30f,-.4f},{0,0,0},{0,0,-3}));
     PunchCalibrationDraft draft{};
-    punchCalibrationObserve(draft,{0,0,-.1f},0,true);
-    assert(punchCalibrationConfirm(draft,{0,0,-.1f}));
-    punchCalibrationObserve(draft,{0,0,-.4f},3,true);
-    assert(punchCalibrationConfirm(draft,{0,0,-.4f}));
-    assert(draft.sample==1&&!draft.ready&&draft.speeds[0]==3.f);
+    assert(punchCalibrationBegin(draft,0,{0,0,-.1f},true));
+    assert(!punchCalibrationBegin(draft,1,{0,0,-.1f},true));
+    assert(punchCalibrationObserve(draft,3,true));
+    assert(!punchCalibrationRelease(draft,1,{0,0,-.4f},true));
+    assert(draft.sample==0&&draft.activeHand==0);
+    assert(punchCalibrationRelease(draft,0,{0,0,-.4f},true));
+    assert(draft.sample==1&&draft.activeHand==-1&&draft.speeds[0]==3.f);
     punchCalibrationUndo(draft);assert(draft.sample==0);
+    assert(punchCalibrationBegin(draft,1,{0,0,-.1f},true));
+    assert(!punchCalibrationObserve(draft,3,false));
+    assert(!punchCalibrationRelease(draft,1,{0,0,-.4f},true));
+    assert(draft.sample==0);
+    for(int i=0;i<punchTargetCount;++i){
+        const auto t=punchTargets[i];
+        assert(punchCalibrationBegin(draft,0,{0,0,-.1f},true));
+        assert(punchCalibrationObserve(draft,3.f,true));
+        assert(punchCalibrationRelease(draft,0,{t.x*.2f,-t.y*.2f,-.4f},true));
+    }
+    const auto mirrored=punchCalibrationProfiles(draft);
+    assert(mirrored[0].calibrated&&mirrored[1].calibrated);
+    assert(punchProfileValid(mirrored[0])&&punchProfileValid(mirrored[1]));
+    assert(std::abs(punchCalibrationSpeed(draft,2.8f)-2.4f)<.001f);
     assert(punchCalibrationButton(20,650)==0&&punchCalibrationButton(900,690)==4);
     PunchDirectionProfile profile{};profile.calibrated=true;
     for(auto& q:profile.samples)q={{0,0,-1},{0,0,-1}};

@@ -17,7 +17,7 @@ const RadialGroup radialGroups[]{
         {"Physical Crouch",RadialMod::PhysicalCrouch,110,RadialControl::Toggle},
         {"Set Physical Crouch",RadialMod::PhysicalCrouch,130},
         {"Reset heights",RadialMod::PhysicalCrouch,132,RadialControl::Reset}}},
-    {"HUD / Stats",{{"Start level record",RadialMod::Stats,3},{"Configure HUD",RadialMod::Stats,1},{"Level records",RadialMod::Stats,2},{"Level Summary",RadialMod::Stats,4,RadialControl::Toggle}}},
+    {"HUD / Stats",{{"HUD Display",RadialMod::Stats,5,RadialControl::Toggle},{"Start level record",RadialMod::Stats,3},{"Configure HUD",RadialMod::Stats,1},{"Level records",RadialMod::Stats,2},{"Level Summary",RadialMod::Stats,4,RadialControl::Toggle}}},
     {"PAINSAW",{}},
     {"Glory Kills",{
         {"Calibrate punches",RadialMod::PhysicalGloryKills,150},
@@ -159,6 +159,13 @@ void radialInput(int hit,bool click,bool rightGrip){
         }else if(setting.mod==RadialMod::PhysicalCrouch&&setting.action==130)openVrCombinedCrouch();
         else if(setting.mod==RadialMod::WeaponGrip)openCalibrationWheel();
         else if(setting.mod==RadialMod::Stats){
+            if(setting.action==5){
+                const auto before=s.vrLiveSettings;
+                s.vrLiveSettings.statsHudEnabled=!before.statsHudEnabled;
+                if(!saveVrLiveSettings())s.vrLiveSettings=before;
+                else m.message=s.vrLiveSettings.statsHudEnabled?"HUD Display ON":"HUD Display OFF";
+                return;
+            }
             if(setting.action==4){const auto before=s.vrLiveSettings;s.vrLiveSettings.levelSummaryEnabled=!before.levelSummaryEnabled;
                 if(!saveVrLiveSettings()){s.vrLiveSettings=before;m.message="Could not save Level Summary setting.";}
                 else{m.message=s.vrLiveSettings.levelSummaryEnabled?"Level Summary ON":"Level Summary OFF";kharvox::queueMenuSaveCue(s.configSaveCues,true,true,GetTickCount64());}return;}

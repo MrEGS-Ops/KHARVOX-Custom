@@ -9149,7 +9149,7 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
         &&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed
         &&!controllerReconnectBannerVisible()
         &&!s.firstTimeSetupNotice.visible&&!s.gameplayWelcomeNotice.visible;
-    const bool statsLiveView=kharvox::campaignStatsCanDraw(
+    const bool statsLiveView=s.vrLiveSettings.statsHudEnabled&&kharvox::campaignStatsCanDraw(
         deathCounterGameplay,
         s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed,
         s.firstTimeSetupNotice.visible||s.gameplayWelcomeNotice.visible,

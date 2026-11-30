@@ -118,6 +118,7 @@ float punchSpeedMetersPerSec{2.8f};
     std::array<int,5> killDisplayPosition{{statsPixelPosition(480,220),statsPixelPosition(8,150),statsPixelPosition(8,220),statsPixelPosition(8,290),statsPixelPosition(8,10)}};
     bool killStreakIndicator{true};
     bool levelSummaryEnabled{true};
+    bool statsHudEnabled{true};
 };
 // Native Sync Action pacing is inverse to the displayed speed: lower Hz
 // gives a faster kill, higher Hz a slower one (30 = fast, 240 = slow).
@@ -572,6 +573,10 @@ inline bool vrLiveLoad(const std::string& path,VrLiveSettings& out){
             int index{},on{},position{};std::string extra;
             if(!(row>>index>>on>>position)||index<0||index>=5||(on!=0&&on!=1)||(row>>extra))return false;
             next.killDisplayEnabled[index]=on!=0;next.killDisplayPosition[index]=position;
+        }else if(name=="stats_hud_enabled"){
+            int on{};std::string extra;
+            if(!(row>>on)||(on!=0&&on!=1)||(row>>extra))return false;
+            next.statsHudEnabled=on!=0;
         }else if(name=="level_summary"){
             int on{};std::string extra;
             if(!(row>>on)||(on!=0&&on!=1)||(row>>extra))return false;
@@ -644,6 +649,7 @@ inline bool vrLiveSave(const std::string& path,const VrLiveSettings& s){
             out<<"punch_profile "<<hand<<' '<<i<<' '<<q.position.x<<' '<<q.position.y<<' '<<q.position.z<<' '<<q.direction.x<<' '<<q.direction.y<<' '<<q.direction.z<<'\n';
         }
     out<<"kill_streak "<<(s.killStreakIndicator?1:0)<<'\n';
+    out<<"stats_hud_enabled "<<(s.statsHudEnabled?1:0)<<'\n';
     out<<"level_summary "<<(s.levelSummaryEnabled?1:0)<<'\n';
     out.flush();
     if(!out){out.close();fs::remove(tmp,ec);return false;}
