@@ -2016,7 +2016,7 @@ void configurePhysicalGlorykill(){
     s.physicalPunchCooldownUntil=0;
     std::ostringstream o;
     o<<"[INPUT] Physical Glorykill "<<(s.physicalGlorykillEnabled?"ENABLED":"disabled")
-     <<" forwardSpeedThreshold="<<s.physicalGlorykillSpeed<<"m/s hands="
+     <<" speedThreshold="<<s.physicalGlorykillSpeed<<"m/s hands="
      <<(s.physicalGlorykillHands==PhysicalGlorykillHands::Left?"left":s.physicalGlorykillHands==PhysicalGlorykillHands::Right?"right":"both");
     log(o.str());
 }
@@ -4738,35 +4738,12 @@ void updateGameplayActions(XrTime displayTime){
             if(!handAllowed){s.physicalPunchArmed[hand]=false;continue;}
             const auto& controller=*punchControllers[hand];
             if(!controller.valid||!controller.linearVelocityValid){s.physicalPunchArmed[hand]=false;continue;}
-            // Punches move toward the player's facing direction, not wherever
-            // the controller happens to point while reaching overhead.
-            const auto headFacing=normalizeVector(rotateVector(s.head.orientation,{0,0,-1}));
-            const XrVector3f horizontalFacing=normalizeVector(
-                XrVector3f{headFacing.x,0.f,headFacing.z});
-            const float forwardSpeed=dotVector(controller.linearVelocity,horizontalFacing);
-            const float verticalSpeed=std::abs(controller.linearVelocity.y);
-            const float lateralSpeed=std::abs(
-                controller.linearVelocity.x*horizontalFacing.z
-                -controller.linearVelocity.z*horizontalFacing.x);
-            // Horizontal jabs AND hooks can initiate the native melee/Glory
-            // Kill action. Never treat vertical hand raises (guard/wheel/
-            // grenade reach) or rearward movements as a punch.
-            const auto strike=kharvox::classifyPhysicalPunch(
-                forwardSpeed,lateralSpeed,verticalSpeed,punchThreshold);
-            const float horizontalStrikeSpeed=strike.horizontalSpeed;
-            if(!strike.mostlyHorizontal||!strike.legalDirection
-                ||s.behindHeadWheelActive){
-                // Keep the arm ready for the next legal horizontal strike,
-                // instead of forcing a full reset after an overhead gesture.
-                if(horizontalStrikeSpeed<=rearmSpeed)
-                    s.physicalPunchArmed[hand]=true;
-                continue;
-            }
-            if(horizontalStrikeSpeed<=rearmSpeed)
-                s.physicalPunchArmed[hand]=true;
-            if(!s.physicalPunchArmed[hand]
-                ||horizontalStrikeSpeed<punchThreshold
-                ||displayTime<s.physicalPunchCooldownUntil)continue;
+            const auto& velocity=controller.linearVelocity;
+            const auto strike=kharvox::classifyPhysicalPunch(velocity.x,velocity.y,velocity.z,punchThreshold);
+            if(!strike.valid){s.physicalPunchArmed[hand]=false;continue;}
+            if(s.behindHeadWheelActive){s.physicalPunchArmed[hand]=false;continue;}
+            if(strike.speed<=rearmSpeed)s.physicalPunchArmed[hand]=true;
+            if(!s.physicalPunchArmed[hand]||strike.speed<punchThreshold||displayTime<s.physicalPunchCooldownUntil)continue;
             s.physicalPunchArmed={false,false};
             s.physicalPunchCooldownUntil=displayTime+350000000;
             std::ostringstream o;
@@ -4778,10 +4755,9 @@ void updateGameplayActions(XrTime displayTime){
                 s.physicalPunchPulseUntil=std::max(
                     s.physicalPunchPulseUntil,displayTime+200000000);
                 o<<"[INPUT] Physical Glorykill "<<punchHandNames[hand]
-                 <<" punch -> native JOY8 melee/glory pulse horizontalSpeed="
-                 <<std::fixed<<std::setprecision(2)<<horizontalStrikeSpeed
-                 <<"m/s forwardSpeed="<<forwardSpeed<<"m/s lateralSpeed="
-                 <<lateralSpeed<<"m/s threshold="
+                 <<" punch -> native JOY8 melee/glory pulse speed="
+                 <<std::fixed<<std::setprecision(2)<<strike.speed
+                 <<"m/s threshold="
                  <<s.physicalGlorykillSpeed<<"m/s";
             }else{
                 continue;
