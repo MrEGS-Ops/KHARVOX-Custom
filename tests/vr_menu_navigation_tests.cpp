@@ -9,6 +9,16 @@
 #include <cassert>
 int main(){
     using namespace kharvox;
+    // The retired activation variants cannot enable gameplay grabbing.
+    VrHandMenuState grabDev{};
+    grabDev.grappleAnchor.enabled=true;grabDev.pistolGrappleEnabled=true;grabDev.objectMeleeActivation=true;
+    assert(!grabDev.objectGrappleActive()&&!grabDev.objectMeleeActive());
+    grabDev.dynamicSurfaceOffset=true;
+    assert(grabDev.objectGrappleActive()&&!grabDev.objectMeleeActive());
+    grabDev.activationInvestigator=true;assert(!grabDev.objectGrappleActive());
+    grabDev.activationInvestigator=false;grabDev.dynamicSurfaceOffset=false;grabDev.researchQueueRunning=true;
+    grabDev.activeResearchTestMask=8u;assert(grabDev.objectGrappleActive());
+    grabDev.activeResearchTestMask=0;assert(!grabDev.objectGrappleActive());
     assert(vrMenuGameplayTurnAllowed(VrHandMenuMode::Menu,VrMenuPage::Mods,false,false,false));
     assert(!vrMenuGameplayTurnAllowed(VrHandMenuMode::Menu,VrMenuPage::Mods,true,false,false));
     assert(!vrMenuGameplayTurnAllowed(VrHandMenuMode::Menu,VrMenuPage::Mods,false,true,false));

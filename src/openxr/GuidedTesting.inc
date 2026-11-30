@@ -156,6 +156,30 @@ bool guidedBodySample(){
         " clearance="+std::to_string(m.spatialCompensationLimit)+" head_x="+std::to_string(s.trackingHeadPosition.x)+
         " head_y="+std::to_string(s.trackingHeadPosition.y)+" head_z="+std::to_string(s.trackingHeadPosition.z)+
         " torso=ESTIMATED_NOT_TRACKED");
+    // Log the same tracking-space zone centres used by Gunslinger, not
+    // a separate shoulder geometry approximation.
+    using C=kharvox::VrLiveCapture;
+    const auto& cfg=gunslingerPositionSettings();
+    const auto head=positionRelativeToBodyTrackingOrigin(s.trackingHeadPosition);
+    const auto yawAccepted=yawQuaternion(s.controllerFrameYaw.acceptedForPose(s.acceptedPhysicalYaw));
+    const auto yawPendingInv=conjugate(yawQuaternion(s.controllerFrameYaw.turnForPose(artificialTurnVisualYaw())));
+    const auto bodyRotation=multiply(yawAccepted,yawPendingInv);
+    const auto point=[](XrVector3f p){return std::to_string(p.x)+","+std::to_string(p.y)+","+std::to_string(p.z);};
+    std::string line="[GUIDED-TEST] [BODY-ZONES] step="+std::to_string(guidedRun.step+1);
+    for(const auto target:{C::HipRight,C::HipLeft,C::WheelRight,C::WheelLeft}){
+        const bool right=target==C::HipRight||target==C::WheelRight;
+        const auto center=kharvox::vrLiveZoneCenter(cfg,target);
+        const XrVector3f bodyCenter{head.x+(right?center.x:-center.x),head.y+center.y,head.z+center.z};
+        const auto trackingCenter=addVector(s.bodyFollowPosition,rotateVector(bodyRotation,bodyCenter));
+        auto world=addVector(s.headZeroPosition,rotateVector(s.headZero,trackingCenter));
+        if(m.spatialZoneLock&&m.spatialFrame.valid){
+            const auto p=kharvox::vrSpatialToTracking(m.spatialFrame,{right?center.x:-center.x,center.y,center.z});
+            world=addVector(s.trackingHeadPosition,{p.x,p.y,p.z});
+        }
+        const char* label=target==C::HipRight?" hip_r=":target==C::HipLeft?" hip_l=":target==C::WheelRight?" wheel_r=":" wheel_l=";
+        line+=std::string(label)+point(world);
+    }
+    if(s.headZeroValid&&s.headZeroPositionValid&&(!m.spatialZoneLock||m.spatialFrame.valid))log(line);
     return true;
 }
 void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObjectGripFeedback& feedback,unsigned long long generation){

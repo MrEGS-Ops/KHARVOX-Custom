@@ -1672,6 +1672,25 @@ void updateHeadPose(const XrViewState& viewState,XrTime displayTime,bool nativeP
                 std::atan2(-forward.x,-forward.z)*57.2957795131f,
                 s.vrHandMenu.spatialCompensationLimit);
     }
+    // During an explicitly armed anchor investigation, retain calibration
+    // stage and support-preview transitions even while the guide HUD pauses.
+    if(s.vrHandMenu.manualResearchGroup==18&&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Calibrating){
+        static unsigned long long lastAnchorCalibrationSample{};
+        const auto now=GetTickCount64();
+        if(now-lastAnchorCalibrationSample>=250){
+            lastAnchorCalibrationSample=now;
+            const auto& m=s.vrHandMenu;
+            log("[GUIDED-TEST] [BODY-CALIBRATION] stage="+std::to_string(m.weaponCalibrationStage)+
+                " capture="+std::to_string(static_cast<int>(m.liveCapture))+
+                " primary_left="+std::to_string(m.calibratingWeaponLeft)+
+                " alt="+std::to_string(m.calibrationAlternateProfile)+
+                " support_preview="+std::to_string(m.supportPreviewHeld)+
+                " zone_draft="+std::to_string(m.gunslingerZoneDraftValid)+
+                " zone_moving="+std::to_string(m.gunslingerZoneMoving)+
+                " head_yaw="+std::to_string(s.head.yaw)+
+                " zone_yaw="+std::to_string(m.spatialFrame.yaw));
+        }
+    }
     // HUD17 steep-pitch control: do not alter the pose. Record the Euler
     // branch and presentation state at the reported down-look boundary so a
     // genuine HUD11 run can distinguish camera singularity from an old HUD
