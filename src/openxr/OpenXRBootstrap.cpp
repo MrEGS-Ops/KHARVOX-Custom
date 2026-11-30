@@ -1667,10 +1667,12 @@ void updateHeadPose(const XrViewState& viewState,XrTime displayTime,bool nativeP
         // Project the raw headset forward axis onto the horizontal plane.
         // Hold the last heading when looking nearly straight up/down.
         const auto forward=rotateVector(raw,{0.f,0.f,-1.f});
-        if(forward.x*forward.x+forward.z*forward.z>.04f)
-            kharvox::vrSpatialUpdate(s.vrHandMenu.spatialFrame,
-                std::atan2(-forward.x,-forward.z)*57.2957795131f,
-                s.vrHandMenu.spatialCompensationLimit);
+        if(forward.x*forward.x+forward.z*forward.z>.04f){
+            const float heading=std::atan2(-forward.x,-forward.z)*57.2957795131f;
+            if(s.vrHandMenu.anchorComparisonActive&&s.vrHandMenu.anchorResearchMode==2)
+                kharvox::vrSpatialAdaptiveUpdate(s.vrHandMenu.spatialFrame,heading,GetTickCount64());
+            else kharvox::vrSpatialUpdate(s.vrHandMenu.spatialFrame,heading,s.vrHandMenu.spatialCompensationLimit);
+        }
     }
     // During an explicitly armed anchor investigation, retain calibration
     // stage and support-preview transitions even while the guide HUD pauses.
@@ -10299,23 +10301,26 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
 
     // Visualise the current zone before placing it in the normal Gunslinger
     // settings. During placement the unsaved draft follows held Grip and
-    // freezes at the last valid position on release; Right Trigger commits.
+    // freezes at the last valid position on release; matching trigger commits.
     // Three orthogonal planes form the simple X/Y/Z zone reference:
     // XY vertical, XZ horizontal face-up, YZ vertical facing inward.
     // Each ring uses the native zone's full extent on its two axes.
     // No diagonal rings; no change to native rectangular detection.
-    std::array<XrCompositionLayerQuad,3> gunslingerZoneLayers{};
+    std::array<XrCompositionLayerQuad,8> gunslingerZoneLayers{};
     uint32_t gunslingerZoneLayerCount{};
     const auto& zm=s.vrHandMenu;
     const bool zoneCapturing=zm.mode==kharvox::VrHandMenuMode::Calibrating
         &&kharvox::vrLiveIsGunslingerCapture(zm.liveCapture);
-    if(gunslingerZonePreviewReady&&zoneCapturing
+    const bool zoneInvestigating=zm.manualResearchGroup==18&&zm.anchorComparisonActive&&zm.mode==kharvox::VrHandMenuMode::Closed&&!s.quadMode;
+    if(gunslingerZonePreviewReady&&(zoneCapturing||zoneInvestigating)
         &&(!zm.spatialZoneLock||zm.spatialFrame.valid)
         &&s.trackingHeadPositionValid&&s.headZeroValid
         &&s.headZeroPositionValid&&s.sessionState==XR_SESSION_STATE_FOCUSED
         &&gunslingerZonePreview.handle!=XR_NULL_HANDLE){
         using C=kharvox::VrLiveCapture;
-        const auto target=zm.liveCapture;
+        const std::array<C,4> targets{C::HipRight,C::HipLeft,C::WheelRight,C::WheelLeft};
+        for(unsigned zone=0;zone<(zoneInvestigating?4u:1u);++zone){
+        const auto target=zoneInvestigating?targets[zone]:zm.liveCapture;
         const bool hip=target==C::HipRight||target==C::HipLeft;
         const bool right=target==C::HipRight||target==C::WheelRight;
         const auto zoneCenter=zoneCapturing&&zm.gunslingerZoneDraftValid
@@ -10358,10 +10363,10 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
             {width,depth},                                    // XZ
             {depth,height}                                    // YZ
         }};
-        for(size_t ring=0;ring<gunslingerZoneLayers.size();++ring){
+        for(size_t ring=0;ring<(zoneInvestigating?2u:3u);++ring){
             const auto axis=ringOrientations[ring];
             const auto crossSection=ringSizes[ring];
-            auto& marker=gunslingerZoneLayers[ring];
+            auto& marker=gunslingerZoneLayers[gunslingerZoneLayerCount];
             marker=XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
             marker.layerFlags=XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
             marker.space=s.space;
@@ -10374,6 +10379,7 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
             marker.pose.orientation=multiply(zoneRotation,axis);
             marker.size=crossSection;
             ++gunslingerZoneLayerCount;
+        }
         }
     }
     std::array<const XrCompositionLayerBaseHeader*,20> layers{};

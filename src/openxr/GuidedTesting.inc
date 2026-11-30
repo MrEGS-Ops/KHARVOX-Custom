@@ -55,6 +55,26 @@ bool guidedOverlayVisible(){
     return false;
 #endif
 }
+// Restore the pre-test spatial configuration, including unsaved offsets.
+void guidedRestoreAnchor(){
+    auto& m=s.vrHandMenu;if(!m.anchorComparisonActive)return;
+    m.spatialZoneLock=m.anchorPriorSpatial;m.spatialOffsetsInitialized=m.anchorPriorOffsetsInitialized;
+    m.spatialOffsets=m.anchorPriorOffsets;m.spatialFrame=m.anchorPriorFrame;
+    m.spatialCompensationLimit=m.anchorPriorLimit;m.anchorComparisonActive=false;
+    s.headZoneEntered={};s.hipZoneEntered={};kharvox::resetQuickHipGestures(s.quickHolsters);s.handZoneCues={};
+}
+void guidedSetAnchorMode(){
+    auto& m=s.vrHandMenu;
+    if(!m.anchorComparisonActive){
+        m.anchorPriorSpatial=m.spatialZoneLock;m.anchorPriorOffsetsInitialized=m.spatialOffsetsInitialized;
+        m.anchorPriorOffsets=m.spatialOffsets;m.anchorPriorFrame=m.spatialFrame;
+        m.anchorPriorLimit=m.spatialCompensationLimit;m.anchorComparisonActive=true;
+    }
+    m.spatialZoneLock=m.anchorResearchMode!=0;m.spatialOffsets=s.vrLiveSettings;m.spatialOffsetsInitialized=true;
+    m.spatialCompensationLimit=75.f;m.spatialFrame={};
+    s.headZoneEntered={};s.hipZoneEntered={};kharvox::resetQuickHipGestures(s.quickHolsters);s.handZoneCues={};
+    log("[GUIDED-TEST] [BODY-MODE] "+std::to_string(m.anchorResearchMode));
+}
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
 unsigned guidedEnabledMask(){
     const auto& m=s.vrHandMenu;
@@ -83,6 +103,7 @@ void guidedAdvance(bool captured,const KharvoxGuidedEvidence& e,unsigned long lo
     ++g.step;
     if(g.step>=plan.count){
         g.finished|=1u<<g.id;g.completeAt=now;
+        if(g.id==18)guidedRestoreAnchor();
         if(!g.capturedSteps)++g.skippedGroups;else if(g.skippedSteps)++g.partialGroups;else ++g.completedGroups;
         log("[GUIDED-TEST] end group="+std::to_string(g.id)+" captured_steps="+std::to_string(g.capturedSteps)
             +" skipped_steps="+std::to_string(g.skippedSteps)+" diagnostic_only=1");
@@ -341,7 +362,7 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
     if(command==5){
         log("[GUIDED-TEST] user_end group="+std::to_string(g.id)+" step="+std::to_string(g.step+1)
             +" current_data="+std::to_string(g.observed)+" data_retained=1");
-        if(g.id>=17){m.manualResearchGroup=0;g.finished|=g.activeMask;g.queued=0;g.id=99;g.completeAt=0;return;}
+        if(g.id>=17){if(g.id==18)guidedRestoreAnchor();m.manualResearchGroup=0;g.finished|=g.activeMask;g.queued=0;g.id=99;g.completeAt=0;return;}
         m.nativeResearchMask=0;m.nativeResearchTestMask=0;
         m.activeResearchMask=0;m.activeResearchTestMask=0;m.researchQueueRunning=false;
         m.activationInvestigator=false;m.releaseInvestigator=false;

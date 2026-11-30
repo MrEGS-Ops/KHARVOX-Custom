@@ -173,7 +173,7 @@ VrLiveModOverview vrDevOptionOverview(kharvox::VrMenuDevOption option){
             "Read-only comparison tests."}}};
         case D::GrappleAnchor:return {{{"Kick a movable prop, then hold Grip.","Fixed 2 metre reach; no automatic melee.","Discovery and laser enable automatically.","Surface contact remains estimated.","Other grab variants retired from DEV.","Native research remains separate."}}};
         case D::KillCounterResearch:return {{{"Read-only native kill-stat candidates.","Weapon, glory, chainsaw, barrel and multi-kills.","Check attribution, despawn and reload.","Candidate totals logged; not a production HUD.","NEXT records an observation, not a pass.","Close DEV to begin."}}};
-        case D::BodyAnchorResearch:return {{{"Compare head, body estimate and zone yaw.","Test shoulder/hip alignment and calibration.","Glances, body turns, crouch and recenter.","Both hands and temporary support anchors.","No new body tracking algorithm applied.","Close DEV to begin."}}};
+        case D::BodyAnchorResearch:return {{{"Live zone rings and heading diagram.","Guided movement or free-play stress test.","Compare A original / B rigid / C adaptive.","Torso is estimated, not physically tracked.","Temporary modes; original offsets retained.","Close DEV to begin."}}};
         case D::Experimental:return {{{
             "Enable read-only native object observation.",
             "Scan radius: 1-50 m (default 5 m).",
