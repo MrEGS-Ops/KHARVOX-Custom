@@ -3510,7 +3510,8 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
                 s.observedSessionDeaths=deaths;
                 s.levelStartNoticeMs=now;
                 s.vrLiveSettings.statsHudEnabled=true;
-                kharvox::queueCalibrationSaveCue(s.configSaveCues,true,true,now);
+                // GO is one strong pulse, not the double-pulse calibration cue.
+                kharvox::queueControllerZoneCue(s.configSaveCues[1],now,85,.85f,175.f);
                 s.levelResultNoticeStartedAtMs.store(0,std::memory_order_release);
                 log("[LEVEL-STATS] GO; level run started");
             }
