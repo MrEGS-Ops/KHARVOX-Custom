@@ -447,8 +447,9 @@ int vrMenuRayTarget(float&pixelX,float&pixelY,XrTime displayTime,bool left=false
     if(distance<=.01f||distance>5.f)return -1;
     const float x=origin.x+direction.x*distance;
     const float y=origin.y+direction.y*distance;
-    pixelX=(x/1.28f+.5f)*float(vrMenuW);
-    pixelY=(.5f-y/.96f)*float(vrMenuH);
+    const bool punch=s.vrHandMenu.mode==kharvox::VrHandMenuMode::PunchCalibration;
+    pixelX=(x/(punch?1.8f:1.28f)+.5f)*float(vrMenuW);
+    pixelY=(.5f-y/(punch?1.35f:.96f))*float(vrMenuH);
     if(pixelX<0||pixelX>=vrMenuW||pixelY<0||pixelY>=vrMenuH)return -1;
     const auto& pos=controller.position;
     if(!s.vrHandMenu.calibrationWheel&&!s.vrHandMenu.waitingForEquip){
@@ -701,6 +702,48 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
         primaryWeaponGripDown,menuA,menuB,s.leftStick.x,s.leftStick.y};
     const bool aEdge=kharvox::vrMenuButtonEdge(menuA,m.menuAPreviously);
     const bool bEdge=kharvox::vrMenuButtonEdge(menuB,m.menuBPreviously);
+    if(m.mode==kharvox::VrHandMenuMode::PunchCalibration){
+        auto& d=m.punchCalibration;
+        vrMenuRayTarget(m.cursorX,m.cursorY,displayTime);
+        const int button=kharvox::punchCalibrationButton(m.cursorX,m.cursorY);
+        const bool control=triggerEdge&&button>=0;
+        if(bEdge){m.mode=kharvox::VrHandMenuMode::Menu;m.message="Punch calibration cancelled; saved settings unchanged.";d={};}
+        else if(control){
+            if(button==0||button==1){d.radius=std::clamp(d.radius+(button==0?-20:20),100,250);d.ready=false;m.message="Ring size changed. Return to ready position.";}
+            else if(button==2){d.ready=false;m.message="Current sample discarded.";}
+            else if(button==3){kharvox::punchCalibrationUndo(d);m.message="Previous sample removed.";}
+            else {const int radius=d.radius;d={};d.radius=radius;m.message="Calibration restarted.";}
+        }else if(d.sample<2*kharvox::punchTargetCount){
+            const bool right=d.sample<kharvox::punchTargetCount;
+            const auto& grip=right?s.rightGripController:s.leftGripController;
+            const auto& aim=right?s.rightController:s.leftController;
+            auto chest=subtractVector(grip.position,s.trackingHeadPosition);chest.y+=kharvox::physicalPunchChestOffsetMeters;
+            const auto local=rotateVector(conjugate(s.head.orientation),chest);
+            const kharvox::PunchVec pos{local.x,local.y,local.z};
+            const float speed=kharvox::punchLength({aim.linearVelocity.x,aim.linearVelocity.y,aim.linearVelocity.z});
+            const bool tracked=s.head.valid&&s.trackingHeadPositionValid&&grip.valid&&grip.positionTracked&&aim.linearVelocityValid;
+            kharvox::punchCalibrationObserve(d,pos,speed,tracked);
+            if(aEdge){d.ready=false;m.message="Sample discarded. Return to ready position.";}
+            else if(right?triggerEdge:leftTriggerEdge){
+                const bool wasReady=d.ready;
+                if(kharvox::punchCalibrationConfirm(d,pos)){
+                    m.message.clear();
+                    if(wasReady)kharvox::queueCalibrationSaveCue(s.configSaveCues,right,true,GetTickCount64());
+                }else {d.ready=false;m.message="Sample not accepted. Return to ready position and try again.";}
+            }
+        }else if(triggerEdge){
+            const auto old=s.vrLiveSettings;
+            s.vrLiveSettings.punchProfiles=d.profiles;s.vrLiveSettings.punchRingRadius=d.radius;
+            s.vrLiveSettings.punchSpeedMetersPerSec=kharvox::punchCalibrationSpeed(d,old.punchSpeedMetersPerSec);
+            if(saveVrLiveSettings()){
+                m.mode=kharvox::VrHandMenuMode::Menu;m.message="Punch directions and speed saved. Close menu to test.";d={};
+            }else s.vrLiveSettings=old;
+        }
+        releaseMovement();updateVirtualButtons(false,false,false,false,false,false,false,false,false,false,false,false,false,false);
+        s.physicalPunchArmed={};s.physicalPunchPulseUntil=0;s.usePulseUntil=0;s.meleePulseUntil=0;
+        s.primaryFireDown=false;s.firePressed=rightTrigger;s.chainsawPulseUntil=0;s.backWeaponPulseUntil=0;
+        return true;
+    }
     // A fresh deliberate action can produce the same feedback again.
     if(bEdge||aEdge||triggerEdge||leftTriggerEdge)m.messageNotice={};
     // B cancels capture without saving. From weapon profiles B returns to

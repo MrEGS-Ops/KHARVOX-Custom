@@ -4776,8 +4776,16 @@ void updateGameplayActions(XrTime displayTime){
             if(strike.speed<=rearmSpeed)s.physicalPunchArmed[hand]=true;
             if(!s.physicalPunchArmed[hand]||strike.speed<punchThreshold
                 ||displayTime<s.physicalPunchCooldownUntil)continue;
-            if(!kharvox::physicalPunchInsideHeadCone({pos.x,pos.y,pos.z},
-                {headForward.x,headForward.y,headForward.z},{velocity.x,velocity.y,velocity.z}))continue;
+            const auto& profile=s.vrLiveSettings.punchProfiles[hand];
+            bool directionAllowed=false;
+            if(profile.calibrated){
+                auto chest=pos;chest.y+=kharvox::physicalPunchChestOffsetMeters;
+                const auto local=rotateVector(conjugate(s.head.orientation),chest);
+                const auto thrust=rotateVector(conjugate(s.head.orientation),velocity);
+                directionAllowed=kharvox::calibratedPunchDirection(profile,{local.x,local.y,local.z},{thrust.x,thrust.y,thrust.z});
+            }else directionAllowed=kharvox::physicalPunchInsideHeadCone({pos.x,pos.y,pos.z},
+                {headForward.x,headForward.y,headForward.z},{velocity.x,velocity.y,velocity.z});
+            if(!directionAllowed)continue;
             s.physicalPunchArmed={false,false};
             s.physicalPunchCooldownUntil=displayTime+350000000;
             std::ostringstream o;
@@ -10324,7 +10332,7 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
             {static_cast<int32_t>(vrMenuW),static_cast<int32_t>(vrMenuH)}};
         vrMenuLayer.pose.orientation.w=1.f;
         vrMenuLayer.pose.position.z=-1.1f;
-        vrMenuLayer.size={1.28f,.96f};
+        vrMenuLayer.size=s.vrHandMenu.mode==kharvox::VrHandMenuMode::PunchCalibration?XrExtent2Df{1.8f,1.35f}:XrExtent2Df{1.28f,.96f};
     }
 
     // Visualise the current zone before placing it in the normal Gunslinger

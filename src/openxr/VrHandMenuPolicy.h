@@ -22,7 +22,7 @@ inline constexpr std::array<const char*,10> kVrCalibrationWeapons{
     "rocket_launcher","super_shotgun","gauss_cannon","chaingun",
     "bfg","chainsaw"
 };
-enum class VrHandMenuMode { Closed, Menu, Calibrating };
+enum class VrHandMenuMode { Closed, Menu, Calibrating, PunchCalibration };
 // A genuine controller disconnect is a gameplay concern. In menus, pause,
 // loading, death screens, cinematics or Quad presentation, neither the
 // two-stick acknowledgement nor the reconnect banner should block inputs.
@@ -529,6 +529,7 @@ struct VrMenuNotice {
     }
 };
 struct VrHandMenuState {
+    PunchCalibrationDraft punchCalibration{};
     VrHandMenuMode mode{VrHandMenuMode::Closed};
     VrMenuPage page{VrMenuPage::Mods};
     VrLiveMod selectedMod{VrLiveMod::WeaponGrip};

@@ -1,6 +1,7 @@
 #pragma once
 #include "../hud/CampaignDeathCounterPolicy.h"
 #include "../hud/CampaignStatsPolicy.h"
+#include "PhysicalPunchPolicy.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -99,6 +100,8 @@ struct VrLiveSettings {
     int gloryKillHz{40}; // KILLTIME factory default; 0 in legacy saves still inherits launcher Hz
     float smoothTurnSpeedDegreesPerSec{0.f}; // 0 inherits the desktop launcher speed
 float punchSpeedMetersPerSec{2.8f};
+    std::array<PunchDirectionProfile,2> punchProfiles{};
+    int punchRingRadius{210};
     int punchHands{2}; // 0 right, 1 left, 2 both
     bool deathCounterEnabled{}; // optional: never clutter the headset by default
     int deathCounterCorner{1}; // 0..3 legacy corners; 100..219 fine grid positions
@@ -312,6 +315,8 @@ inline bool vrLiveValidSettings(const VrLiveSettings& s) {
         &&(s.gloryKillHz==0||(s.gloryKillHz>=30&&s.gloryKillHz<=240))
         &&std::isfinite(s.punchSpeedMetersPerSec)
         &&s.punchSpeedMetersPerSec>=.5f&&s.punchSpeedMetersPerSec<=5.f
+        &&punchProfileValid(s.punchProfiles[0])&&punchProfileValid(s.punchProfiles[1])
+        &&s.punchRingRadius>=100&&s.punchRingRadius<=250
         &&s.punchHands>=0&&s.punchHands<=2
         &&std::isfinite(s.smoothTurnSpeedDegreesPerSec)
         &&(s.smoothTurnSpeedDegreesPerSec==0.f
@@ -520,6 +525,14 @@ inline bool vrLiveLoad(const std::string& path,VrLiveSettings& out){
             next.gaussRequireTwoHandFire=required!=0;
         }else if(name=="killtime_hz"){if(!(row>>next.gloryKillHz))return false;}
         else if(name=="punch_speed"){if(!(row>>next.punchSpeedMetersPerSec))return false;}
+        else if(name=="punch_ring"){if(!(row>>next.punchRingRadius))return false;}
+        else if(name=="punch_profile"){
+            int hand{},index{};PunchDirectionSample q{};std::string extra;
+            if(!(row>>hand>>index>>q.position.x>>q.position.y>>q.position.z>>q.direction.x>>q.direction.y>>q.direction.z)
+                ||(row>>extra)||hand<0||hand>1||index<0||index>=punchTargetCount||!punchSampleValid(q))return false;
+            next.punchProfiles[hand].samples[index]=q;
+            next.punchProfiles[hand].calibrated=true;
+        }
         else if(name=="punch_hands"){if(!(row>>next.punchHands))return false;}
         else if(name=="smooth_turn_speed"){if(!(row>>next.smoothTurnSpeedDegreesPerSec))return false;}
         else if(name=="death_counter_enabled"){
@@ -624,6 +637,12 @@ inline bool vrLiveSave(const std::string& path,const VrLiveSettings& s){
        <<"level_deaths_enabled "<<(s.levelDisplayEnabled[2]?1:0)<<'\n'
        <<"level_deaths_position "<<s.levelDisplayPosition[2]<<'\n';
     for(int i=0;i<5;++i)out<<"kill_display "<<i<<' '<<(s.killDisplayEnabled[i]?1:0)<<' '<<s.killDisplayPosition[i]<<'\n';
+    out<<"punch_ring "<<s.punchRingRadius<<'\n';
+    for(int hand=0;hand<2;++hand)if(s.punchProfiles[hand].calibrated)
+        for(int i=0;i<punchTargetCount;++i){
+            const auto& q=s.punchProfiles[hand].samples[i];
+            out<<"punch_profile "<<hand<<' '<<i<<' '<<q.position.x<<' '<<q.position.y<<' '<<q.position.z<<' '<<q.direction.x<<' '<<q.direction.y<<' '<<q.direction.z<<'\n';
+        }
     out<<"kill_streak "<<(s.killStreakIndicator?1:0)<<'\n';
     out<<"level_summary "<<(s.levelSummaryEnabled?1:0)<<'\n';
     out.flush();

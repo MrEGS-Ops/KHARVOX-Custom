@@ -145,11 +145,15 @@ void paintVrHandMenu() {
     const bool devPanel=kharvox::vrDevCalibrationPanelVisible(
         m.mode,m.liveCapture,m.devWeaponAlignment,
         m.devControllerInputs);
+    const bool punchView=!disconnectView&&m.mode==kharvox::VrHandMenuMode::PunchCalibration;
     if(editingHud)fill(0,0,960,720,RGB(50,54,58));
     if(disconnectView){
         fill(bannerX,bannerY,bannerW,bannerH,RGB(17,24,32));
         fill(bannerX,bannerY,6,bannerH,RGB(231,161,62));
         fill(bannerX+6,bannerY,bannerW-6,3,RGB(76,88,99));
+    }else if(punchView){
+        fill(0,0,960,720,RGB(0,0,0));
+        fill(20,12,920,118,RGB(18,29,38));fill(20,12,5,118,RGB(55,209,214));
     }else if(firstTimeSetupView){
         fill(setupX,setupY,setupW,setupH,RGB(16,29,39));
         fill(setupX,setupY,7,setupH,RGB(55,209,214));
@@ -267,6 +271,40 @@ void paintVrHandMenu() {
         SelectObject(dc,smallFont);
         write(bannerX+24,bannerY+58,
             "Press L3 + R3 together to reconnect.",RGB(255,204,128));
+    }else if(punchView){
+        const auto& d=m.punchCalibration;
+        SelectObject(dc,regular);write(40,20,"PHYSICAL PUNCH CALIBRATION",white);
+        SelectObject(dc,smallFont);
+        if(d.sample<2*kharvox::punchTargetCount){
+            const std::string hand=d.sample<kharvox::punchTargetCount?"RIGHT":"LEFT";
+            const int target=d.sample%kharvox::punchTargetCount;
+            write(40,49,hand+" HAND  /  "+std::to_string(target+1)+" of 13",RGB(84,233,214));
+            write(40,75,!d.tracked?"Waiting for headset and controller tracking":
+                !d.ready?"Return to your natural ready position. Press "+hand+" TRIGGER.":
+                "Punch toward YELLOW. HOLD extended. Press "+hand+" TRIGGER.",RGB(255,225,54));
+            write(40,101,"Look at the centre. Punch naturally; do not aim your wrist.",white);
+            const int cx=480,cy=382,r=d.radius,k=int(r*.7071f);
+            HPEN pen=CreatePen(PS_SOLID,2,RGB(76,120,135));
+            auto oldPen=SelectObject(dc,pen);auto oldBrush=SelectObject(dc,GetStockObject(NULL_BRUSH));
+            Ellipse(dc,cx-r,cy-r,cx+r,cy+r);Ellipse(dc,cx-r/2,cy-r/2,cx+r/2,cy+r/2);
+            MoveToEx(dc,cx-r,cy,nullptr);LineTo(dc,cx+r,cy);MoveToEx(dc,cx,cy-r,nullptr);LineTo(dc,cx,cy+r);
+            MoveToEx(dc,cx-k,cy-k,nullptr);LineTo(dc,cx+k,cy+k);MoveToEx(dc,cx-k,cy+k,nullptr);LineTo(dc,cx+k,cy-k);
+            for(int i=0;i<kharvox::punchTargetCount;++i){
+                const auto t=kharvox::punchTargets[i];const int x=cx+int(t.x*r),y=cy+int(t.y*r);
+                HBRUSH brush=CreateSolidBrush(i<target?RGB(66,208,143):i==target?RGB(255,225,54):RGB(61,81,92));
+                SelectObject(dc,brush);const int n=i==target?16:8;Ellipse(dc,x-n,y-n,x+n,y+n);
+                SelectObject(dc,oldBrush);DeleteObject(brush);
+            }
+            SelectObject(dc,oldBrush);SelectObject(dc,oldPen);DeleteObject(pen);
+        }else{
+            write(40,50,"ALL 26 PUNCHES RECORDED",RGB(84,233,214));
+            char speed[90]{};std::snprintf(speed,sizeof(speed),"Suggested speed: %.1f m/s",kharvox::punchCalibrationSpeed(d,s.vrLiveSettings.punchSpeedMetersPerSec));
+            write(40,78,speed,white);write(40,104,"RIGHT TRIGGER outside buttons: SAVE. B: CANCEL.",RGB(255,225,54));
+        }
+        if(!m.message.empty()){fill(20,592,920,46,RGB(18,29,38));write(40,603,m.message,white);}
+        const char* buttons[]{"- RING","+ RING","RETRY","UNDO","RESTART"};
+        const int hover=kharvox::punchCalibrationButton(m.cursorX,m.cursorY);
+        for(int i=0;i<5;++i){const int x=20+i*184;fill(x,649,180,55,i==hover?RGB(52,83,99):RGB(25,39,49));write(x+14,665,buttons[i],i==hover?RGB(255,225,54):white);}
     }else if(firstTimeSetupView){
         SelectObject(dc,title);
         write(setupX+28,setupY+19,"RIPSHIFT - FIRST-TIME SETUP",white);
@@ -1410,6 +1448,7 @@ void paintVrHandMenu() {
             :resultView
                 ?(x>=resultX&&x<resultX+resultW
                     &&y>=resultY&&y<resultY+resultH?int(245*summaryOpacity):0)
+            :punchView?(src[b]||src[b+1]||src[b+2]?235:0)
             :weaponGuide?(x>=12&&x<948&&y>=kharvox::calibrationGuideTop&&y<kharvox::calibrationGuideTop+kharvox::weaponGuideHeight?225:devPanel&&x>=630&&x<938&&y>=144&&y<576?255:0)
             :radialView||pickingWeapon?([&](){
                 if(radialView&&noticeX>=0&&x>=noticeX&&x<noticeX+noticeW

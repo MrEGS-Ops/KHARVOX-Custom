@@ -20,6 +20,7 @@ const RadialGroup radialGroups[]{
     {"HUD / Stats",{{"Start level record",RadialMod::Stats,3},{"Configure HUD",RadialMod::Stats,1},{"Level records",RadialMod::Stats,2},{"Level Summary",RadialMod::Stats,4,RadialControl::Toggle}}},
     {"PAINSAW",{}},
     {"Glory Kills",{
+        {"Calibrate punches",RadialMod::PhysicalGloryKills,150},
         {"Punch threshold",RadialMod::PhysicalGloryKills,130,RadialControl::Stepper},
         {"Punch hands",RadialMod::PhysicalGloryKills,132,RadialControl::Choice},
         {"Reset punch",RadialMod::PhysicalGloryKills,133,RadialControl::Reset},
@@ -140,6 +141,12 @@ void radialInput(int hit,bool click,bool rightGrip){
         m.message.clear();
         m.radialPinned=true;
         m.selectedMod=setting.mod;
+        if(setting.mod==RadialMod::PhysicalGloryKills&&setting.action==150){
+            m.punchCalibration={};m.punchCalibration.radius=s.vrLiveSettings.punchRingRadius;
+            m.mode=kharvox::VrHandMenuMode::PunchCalibration;
+            m.message.clear();s.physicalPunchArmed={};s.physicalPunchPulseUntil=0;
+            return;
+        }
         if(setting.mod==RadialMod::Gunslinger&&setting.action==140){
             const auto before=s.gunslingerTutorial;
             kharvox::gunslingerTutorialToggle(s.gunslingerTutorial);

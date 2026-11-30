@@ -26,4 +26,17 @@ int main(){
     assert(physicalPunchInsideHeadCone({0,-.7f,0},{0,-1,0},{0,-3,0}));
     assert(!physicalPunchInsideHeadCone({0,-.30f,-.4f},{1,0,0},{0,0,-3}));
     assert(!physicalPunchInsideHeadCone({0,-.30f,-.4f},{0,0,0},{0,0,-3}));
+    PunchCalibrationDraft draft{};
+    punchCalibrationObserve(draft,{0,0,-.1f},0,true);
+    assert(punchCalibrationConfirm(draft,{0,0,-.1f}));
+    punchCalibrationObserve(draft,{0,0,-.4f},3,true);
+    assert(punchCalibrationConfirm(draft,{0,0,-.4f}));
+    assert(draft.sample==1&&!draft.ready&&draft.speeds[0]==3.f);
+    punchCalibrationUndo(draft);assert(draft.sample==0);
+    assert(punchCalibrationButton(20,650)==0&&punchCalibrationButton(900,690)==4);
+    PunchDirectionProfile profile{};profile.calibrated=true;
+    for(auto& q:profile.samples)q={{0,0,-1},{0,0,-1}};
+    assert(punchProfileValid(profile));
+    assert(calibratedPunchDirection(profile,{0,0,-1},{0,0,-3}));
+    assert(!calibratedPunchDirection(profile,{0,0,-1},{0,0,3}));
 }
