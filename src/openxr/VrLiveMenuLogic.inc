@@ -515,48 +515,40 @@ void captureVrLivePosition(){
 bool handleVrLevelRecordTrack(int /*missionIndex*/){
     auto& menu=s.vrHandMenu;
     const auto now=GetTickCount64();
-    // While ANY mission is being recorded the action becomes STOP RECORD.
+    // While ANY mission is being recorded the action becomes END RUN.
     // We never silently replace an unfinished run by choosing another row.
+    if(s.levelCountdownStartedMs){s.levelCountdownStartedMs=0;menu.message="Run cancelled.";return true;}
     if(s.levelProgress.armed&&!s.levelProgress.completed){
         if(!kharvox::vrConfirmLevelStop(menu,now)){
-            menu.message="Press STOP RECORD again within 6 seconds to discard "
+            menu.message="Press END RUN again within 6 seconds to discard "
                 "the unfinished attempt. Previous records are safe.";
             return true;
         }
         if(!kharvox::levelProgressStopRecord(s.levelProgress)){
-            menu.message="No active record to stop.";
+            menu.message="No active run to end.";
             return false;
         }
         s.observedSessionDeaths=KharvoxHudCampaignSessionDeaths();
         s.levelStartNoticeMs=0;
         // The live HUD clock/death totals never stopped, and display settings
         // stay exactly as the user chose them. Only the ranked run is removed.
-        menu.message="Record stopped. Unfinished attempt discarded; "
+        menu.message="Run ended. Unfinished attempt discarded; "
             "live Level Time and Level Deaths restored.";
-        log("[LEVEL-STATS] manual STOP RECORD confirmed; no result saved");
+        log("[LEVEL-STATS] manual END RUN confirmed; no result saved");
         return true;
     }
     if(!KharvoxCameraGameplayActive()||KharvoxHudEndOfLevelMenuActive()){
-        menu.message="Enter a playable level before starting a record.";return false;
+        menu.message="Enter a playable level before starting a run.";return false;
     }
     if(!kharvox::vrConfirmLevelStart(menu,0,now)){
-        menu.message="This Mod Menu will close and the timer will start. "
-            "Press TRACK THIS LEVEL again within 6 seconds to confirm.";
+        menu.message="This Mod Menu will close for a 3-second countdown. "
+            "Press START RUN again within 6 seconds to confirm.";
         return true; // First press only arms confirmation; time is unchanged.
     }
-    const int detected=readCurrentNativeMission();
-    const std::string key=detected>=0?kharvox::kCampaignMissions[detected].key:"";
-    if(!kharvox::levelProgressStartAttempt(s.levelProgress,key,now))return false;
-    s.levelRecordStartGeneration=KharvoxCameraLevelTransitionGeneration();
-    s.levelRecordKillBaseline=s.killStats.session;
-    s.levelStartNoticeMs=now;
-    s.vrLiveSettings.statsHudEnabled=true;
-    kharvox::queueMenuSaveCue(s.configSaveCues,true,true,now);
-    // Beginning another attempt must not resurrect an earlier result toast.
-    s.levelResultNoticeStartedAtMs.store(0,std::memory_order_release);
-    // A replay of the SAME mission must also start a clean attempt. Preserve
-    // all previously saved Level Best times and HUD preferences.
-    s.observedSessionDeaths=KharvoxHudCampaignSessionDeaths();
+    s.levelCountdownStartedMs=now;
+    s.levelCountdownGeneration=KharvoxCameraLevelTransitionGeneration();
+    s.levelCountdownDeaths=KharvoxHudCampaignSessionDeaths();
+    s.levelStartNoticeMs=0;
     // Record HUD is a temporary overlay of the saved layout, not a preference write.
     // Exact same input suppression as DEV Reset All: no trigger-to-fire,
     // A-to-crouch or B-to-jump leaking into DOOM on automatic close.
@@ -568,8 +560,7 @@ bool handleVrLevelRecordTrack(int /*missionIndex*/){
     menu.hovered=-1;
     menu.cursorX=menu.cursorY=-1.f;
     menu.message.clear();
-    log(std::string("[LEVEL-STATS] confirmed timed attempt; Mod Menu closed, mission=")
-        +(key.empty()?"UNRESOLVED":key)+"; ranked timer counts all elapsed time except native DOOM Pause");
+    log("[LEVEL-STATS] confirmed level run; starting 3-second countdown");
     return true;
 }
 // Record resets are separate from Stats RESET ALL. Neither reset

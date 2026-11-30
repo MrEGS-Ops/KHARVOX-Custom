@@ -489,6 +489,7 @@ struct State {
     kharvox::CampaignRunTime sessionRunTime{}; // never persisted, fresh at process launch
     kharvox::LevelProgress levelProgress{};
     std::uint64_t levelRecordStartGeneration{},levelRecordKillBaseline{},levelStartNoticeMs{};
+    std::uint64_t levelCountdownStartedMs{},levelCountdownGeneration{},levelCountdownDeaths{};
     // Display-only, monotonic five-second completion toast; never persisted.
     std::atomic<std::uint64_t> levelResultNoticeStartedAtMs{};
     kharvox::LevelSummary levelSummary{};
@@ -3480,7 +3481,8 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
     // Only a sustained, normal front-menu presentation cancels an attempt.
     const bool returnedToMainMenu=kharvox::levelFrontMenuConfirmed(
         frontMenuContext,now,s.levelFrontMenuCandidateSinceMs);
-    if(returnedToMainMenu&&(progress.armed||live.started)){
+    if(returnedToMainMenu&&(progress.armed||live.started||s.levelCountdownStartedMs)){
+        s.levelCountdownStartedMs=0;
         if(progress.armed)
             log("[LEVEL-STATS] unfinished ranked attempt cancelled at main menu; no record saved");
         if(live.started)
@@ -3489,6 +3491,29 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
         live=kharvox::LevelLiveStats{};
         s.observedSessionDeaths=deaths;
         return;
+    }
+    // A countdown never arms a ranked attempt or captures its baselines early.
+    if(s.levelCountdownStartedMs){
+        const bool valid=levelPlayable&&!completedMenu&&!nativePause&&!frontMenuContext
+            &&!KharvoxHudDeathMenuActive()&&!KharvoxHudFullscreenMenuActive()
+            &&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed
+            &&generation==s.levelCountdownGeneration&&deaths==s.levelCountdownDeaths;
+        if(!valid){s.levelCountdownStartedMs=0;log("[LEVEL-STATS] run countdown cancelled");}
+        else if(now>=s.levelCountdownStartedMs&&now-s.levelCountdownStartedMs>=kharvox::levelRunCountdownMs){
+            s.levelCountdownStartedMs=0;
+            const int detected=readCurrentNativeMission();
+            const std::string key=detected>=0?kharvox::kCampaignMissions[detected].key:"";
+            if(kharvox::levelProgressStartAttempt(progress,key,now)){
+                s.levelRecordStartGeneration=generation;
+                s.levelRecordKillBaseline=s.killStats.session;
+                s.observedSessionDeaths=deaths;
+                s.levelStartNoticeMs=now;
+                s.vrLiveSettings.statsHudEnabled=true;
+                kharvox::queueMenuSaveCue(s.configSaveCues,true,true,now);
+                s.levelResultNoticeStartedAtMs.store(0,std::memory_order_release);
+                log("[LEVEL-STATS] GO; level run started");
+            }
+        }
     }
     // Live counters collect even while both HUD toggles are hidden. Starting
     // them never chooses a mission, arms a record or modifies saved PBs.
@@ -9164,6 +9189,7 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
              ||std::any_of(s.vrLiveSettings.killDisplayEnabled.begin(),s.vrLiveSettings.killDisplayEnabled.end(),[](bool on){return on;}));
     if((controllerReconnectBannerVisible()||s.firstTimeSetupNotice.visible
             ||s.gameplayWelcomeNotice.visible||statsLiveView||resultsBannerView
+            ||(deathCounterGameplay&&s.levelCountdownStartedMs&&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed)
             ||(deathCounterGameplay&&gunslingerTutorialVisibleInGameplay())
             ||(deathCounterGameplay&&guidedOverlayVisible()&&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed)
             ||s.vrHandMenu.mode!=kharvox::VrHandMenuMode::Closed

@@ -119,9 +119,11 @@ void paintVrHandMenu() {
     const float noticeOpacity=m.messageNotice.update(m.message,noticeNow,pendingConfirmation);
     const COLORREF descriptionBackground=RGB(21,31,39);
     const auto layout=editingHud?m.hudDraft:kharvox::vrStatsRecordLayout(s.vrLiveSettings,s.levelProgress.armed);
-    const bool startNotice=statsGameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&s.levelProgress.armed
-        &&s.levelStartNoticeMs&&noticeNow>=s.levelStartNoticeMs&&noticeNow-s.levelStartNoticeMs<4000;
-    constexpr int startX=265,startY=560,startW=430,startH=78;
+    const int countdown=kharvox::levelRunCountdownNumber(s.levelCountdownStartedMs,noticeNow);
+    const bool countdownView=statsGameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&countdown>0;
+    const bool startNotice=countdownView||(statsGameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&s.levelProgress.armed
+        &&s.levelStartNoticeMs&&noticeNow>=s.levelStartNoticeMs&&noticeNow-s.levelStartNoticeMs<1600);
+    constexpr int startX=320,startY=552,startW=320,startH=78;
     std::array<bool,kharvox::kVrStatsItemCount> statsVisible{};
     std::array<int,kharvox::kVrStatsItemCount> statsCorners{};
     for(int i=0;i<kharvox::kVrStatsItemCount;++i){statsVisible[i]=kharvox::vrStatsEnabled(layout,i);statsCorners[i]=kharvox::vrStatsCorner(layout,i);}
@@ -182,9 +184,9 @@ void paintVrHandMenu() {
         fill(resultX,resultY,resultW,2,accent);
     }else if(objectCalibrationView){
         // Object calibration uses only the shared top instructor.
-    }else if(statsLiveView||guideView||gunslingerView||editingHud){
+    }else if(statsLiveView||guideView||gunslingerView||editingHud||startNotice){
         // Compact counter backgrounds are drawn after measuring all visible text.
-        if(startNotice){fill(startX,startY,startW,startH,RGB(19,30,38));fill(startX,startY,5,startH,RGB(55,209,214));}
+        // Start countdown uses the same hazard plate as the HUD.
     }else if(calibrationView){
         if(devPanel){
             fill(630,144,308,432,RGB(18,29,41));
@@ -458,7 +460,7 @@ void paintVrHandMenu() {
         }
     }else if(objectCalibrationView){
         // Instructions rendered by calibrationGuide below.
-    }else if(statsLiveView||guideView||gunslingerView||editingHud){
+    }else if(statsLiveView||guideView||gunslingerView||editingHud||startNotice){
         if(statsLiveView||editingHud){
             // Collect the actual values once; measure with exactly the fonts
             // used for drawing. Hidden counters cannot affect shared width.
@@ -536,10 +538,12 @@ void paintVrHandMenu() {
             SelectObject(dc,smallFont);
         }
         if(startNotice){
-            SelectObject(dc,regular);write(startX+16,startY+7,"LEVEL RECORDING STARTED",RGB(84,233,214));
-            SelectObject(dc,smallFont);std::string name="Detecting mission...";
-            for(const auto& mission:kharvox::kCampaignMissions)if(s.levelProgress.verifiedMapKey==mission.key){name=mission.title;break;}
-            write(startX+16,startY+41,name,white);
+            const auto accent=statAccent(7);
+            drawStatPlate(startX,startY,startW,startH,7,statBackground(0.f),accent,false,RGB(0,0,0));
+            SelectObject(dc,title);
+            write(startX+24,startY+5,countdownView?std::to_string(countdown):"GO!",accent);
+            SelectObject(dc,smallFont);
+            write(startX+24,startY+45,countdownView?"GET READY":"RUN STARTED",white);
         }
         if(editingHud){
             SelectObject(dc,smallFont);
@@ -747,7 +751,7 @@ void paintVrHandMenu() {
                     const char* buttonLabel=option.label;
                     if(option.mod==RadialMod::Stats&&option.action==3){
                         const bool running=s.levelProgress.armed;
-                        buttonLabel=running?(kharvox::vrLevelStopPending(m,GetTickCount64())?"Confirm stop":"Stop level record"):(kharvox::vrLevelStartPending(m,0,GetTickCount64())?"Confirm start":"Start level record");
+                        buttonLabel=running?(kharvox::vrLevelStopPending(m,GetTickCount64())?"Confirm stop":"End level run"):(kharvox::vrLevelStartPending(m,0,GetTickCount64())?"Confirm start":"Start level run");
                     }
                     control(x,y,w,h,buttonLabel,hot,option.control==RadialControl::Reset?RGB(255,202,137):white);
                 }
@@ -800,10 +804,10 @@ void paintVrHandMenu() {
         ||m.page==kharvox::VrMenuPage::DevRecords){
         const bool dev=m.page==kharvox::VrMenuPage::DevRecords;
         SelectObject(dc,title);
-        write(38,24,dev?"RIPSHIFT VR / DEV / LEVEL RECORDS"
-            :"RIPSHIFT VR / LEVEL RECORDS",white);
+        write(38,24,dev?"RIPSHIFT VR / DEV / RUN HISTORY"
+            :"RIPSHIFT VR / RUN HISTORY",white);
         SelectObject(dc,smallFont);
-        write(40,100,dev?"SELECT MISSION RECORDS TO RESET"
+        write(40,100,dev?"SELECT MISSION RUNS TO RESET"
             :"MISSION RESULTS / TOP FIVE",muted);
         const int count=static_cast<int>(kharvox::kCampaignMissions.size())
             +(dev?1:0);
@@ -818,7 +822,7 @@ void paintVrHandMenu() {
             if(active)fill(38,y,5,40,RGB(55,209,214));
             SelectObject(dc,smallFont);
             if(dev&&i==static_cast<int>(kharvox::kCampaignMissions.size())){
-                write(55,y+10,"ALL LEVEL RECORDS",RGB(255,175,175));
+                write(55,y+10,"ALL RUN HISTORY",RGB(255,175,175));
             }else{
                 const auto& mission=kharvox::kCampaignMissions[i];
                 const bool current=s.levelProgress.armed
@@ -832,7 +836,7 @@ void paintVrHandMenu() {
         fill(797,16,129,57,m.hovered==95?RGB(47,95,110):RGB(39,49,63));
         write(815,30,"BACK",white);
         SelectObject(dc,regular);
-        write(538,115,dev?"RECORD RESET":"MISSION RECORDS",white);
+        write(538,115,dev?"RUN HISTORY RESET":"MISSION RUNS",white);
         SelectObject(dc,smallFont);
         if(dev){
             const bool all=chosen==static_cast<int>(
@@ -846,7 +850,7 @@ void paintVrHandMenu() {
                 ||(m.navigation.settingsColumn&&m.navigation.actionIndex==0)
                 ?RGB(83,52,61):RGB(60,38,48));
             write(548,202,confirming?"CONFIRM DELETE (SECOND PRESS)"
-                :all?"DELETE ALL LEVEL RECORDS":"DELETE SELECTED MISSION",
+                :all?"DELETE ALL RUN HISTORY":"DELETE SELECTED MISSION",
                 confirming?RGB(255,175,175):white);
             write(538,294,all?"Deletes ALL saved mission results."
                 :"Only the selected mission is affected.",muted);
@@ -873,7 +877,7 @@ void paintVrHandMenu() {
             write(746,270,"KILLS",muted);
             write(812,270,"DATE",muted);
             if(ranked.empty())
-                write(540,339,"No completed runs recorded.",muted);
+                write(540,339,"No completed runs yet.",muted);
             for(std::size_t i=0;i<ranked.size();++i){
                 const int y=303+int(i)*48;
                 const auto& run=ranked[i];
@@ -889,13 +893,13 @@ void paintVrHandMenu() {
                 ||(m.navigation.settingsColumn&&m.navigation.actionIndex==1)
                 ?RGB(52,83,99):RGB(39,49,63));
             write(550,579,recording
-                ?(confirming?"CONFIRM STOP (SECOND PRESS)":"STOP RECORD")
-                :(confirming?"CONFIRM START (SECOND PRESS)":"TRACK CURRENT LEVEL"),
+                ?(confirming?"CONFIRM STOP (SECOND PRESS)":"END RUN")
+                :(confirming?"CONFIRM START (SECOND PRESS)":"START RUN"),
                 confirming?RGB(255,207,66):white);
             write(538,632,recording
                 ?(confirming?"Discard attempt; prior records stay."
-                    :"Double-confirm to abandon active record.")
-                :(confirming?"Menu closes; timer and deaths reset."
+                    :"Double-confirm to abandon active run.")
+                :(confirming?"Menu closes; countdown begins."
                     :"Double-confirm to start a timed attempt."),
                 confirming?RGB(255,207,66):muted);
         }
@@ -924,7 +928,7 @@ void paintVrHandMenu() {
             SelectObject(dc,smallFont);
             write(55,y+10,dev?(i==0?"Campaign Deaths":
                 i==1?"Session Deaths":i==2?"Campaign Run Timer":"Session Timer")
-                :i==kharvox::kVrStatsItemCount?"LEVEL RECORDS  >"
+                :i==kharvox::kVrStatsItemCount?"RUN HISTORY  >"
                     :kharvox::vrStatsLabel(i),white);
             if(!dev&&i<kharvox::kVrStatsItemCount)
                 write(428,y+10,kharvox::vrStatsEnabled(s.vrLiveSettings,i)
@@ -939,7 +943,7 @@ void paintVrHandMenu() {
         write(815,30,"BACK",white);
         SelectObject(dc,regular);
         write(538,115,dev?"RESET OPTIONS"
-            :chosen==kharvox::kVrStatsItemCount?"LEVEL RECORDS"
+            :chosen==kharvox::kVrStatsItemCount?"RUN HISTORY"
                 :kharvox::vrStatsLabel(chosen),white);
         if(dev){
             const bool confirming=m.pendingStatsReset==chosen
@@ -1537,12 +1541,19 @@ void paintVrHandMenu() {
             :calibrationGuide&&x>=guideX&&x<guideX+guideW&&y>=kharvox::calibrationGuideTop&&y<kharvox::calibrationGuideTop+156?205
             :objectCalibrationView
                 ?0
-            :(statsLiveView||guideView||gunslingerView)
+            :(statsLiveView||guideView||gunslingerView||startNotice)
                 ?([&](){
                     if(gunslingerView&&x>=helperX&&x<helperX+helperW&&y>=helperY&&y<helperY+helperH)return 205;
                     if(guideView&&x>=guideX&&x<guideX+guideW&&y>=guideY&&y<guideY+guideH)return 205;
                     if(guideView&&guidedRun.id==18&&!guidedRun.completeAt&&x>=guideX&&x<guideX+470&&y>=guideY+guideH+6&&y<guideY+guideH+194)return 205;
-                    if(startNotice&&x>=startX&&x<startX+startW&&y>=startY&&y<startY+startH)return 245;
+                    if(startNotice&&x>=startX&&x<startX+startW&&y>=startY&&y<startY+startH){
+                         const int dx=x-startX,dy=y-startY;
+                         if(dy>=startH-8&&dx<=dy-(startH-8))return 0;
+                         const auto base=statBackground(0.f);
+                         const bool background=src[b]==GetBValue(base)&&src[b+1]==GetGValue(base)&&src[b+2]==GetRValue(base);
+                         if(!background&&dx>=24&&dx<220&&dy>=5&&dy<startH-5)return 245;
+                         return int(225*std::clamp(float(startW-dx)/std::max(1.f,startW*.55f),0.f,1.f));
+                     }
                     if(!statsLiveView)return 0;
                     for(int i=0;i<kharvox::kVrStatsItemCount;++i){
                         const auto& item=compactStats[i];if(!item.visible)continue;

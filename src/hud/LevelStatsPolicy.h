@@ -186,6 +186,12 @@ inline bool levelRecordsAddRun(LevelRecords& records,const std::string& key,
     entries=std::move(bounded);
     return retained;
 }
+// The pending countdown is separate from a live/ranked attempt.
+inline constexpr std::uint64_t levelRunCountdownMs=3000;
+inline constexpr int levelRunCountdownNumber(std::uint64_t start,std::uint64_t now) noexcept {
+    if(!start||now<start||now-start>=levelRunCountdownMs)return 0;
+    return int((levelRunCountdownMs-(now-start)+999)/1000);
+}
 struct LevelProgress {
     CampaignRunTime time{};
     std::uint64_t deaths{};
@@ -216,8 +222,8 @@ inline bool levelProgressStartAttempt(LevelProgress& progress,
     progress=LevelProgress{};
     progress.verifiedMapKey=verifiedKey; // empty = tracking, not eligible for a ranked save yet
     progress.armed=true;
-    // The competitive clock begins at the user's confirmation, not at the
-    // next rendered frame or after the RIPSHIFT Mod Menu closes.
+    // The competitive clock begins at the caller's actual start timestamp
+    // (GO after the in-game countdown for manual starts).
     progress.time.lastSampleMs=nowMs;
     progress.time.activeLastSample=true;
     return true;

@@ -12,6 +12,12 @@
 #include <cstdint>
 
 int main(){
+    static_assert(kharvox::levelRunCountdownNumber(1000,1000)==3);
+    static_assert(kharvox::levelRunCountdownNumber(1000,2000)==2);
+    static_assert(kharvox::levelRunCountdownNumber(1000,3000)==1);
+    static_assert(kharvox::levelRunCountdownNumber(1000,4000)==0);
+    static_assert(kharvox::levelRunCountdownNumber(0,1000)==0);
+
     using namespace kharvox;
     KillStats kills{};observeKillStats(kills,1,1,10,100);
     assert(kills.current==10&&kills.session==0);

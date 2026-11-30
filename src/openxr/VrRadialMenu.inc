@@ -17,7 +17,7 @@ const RadialGroup radialGroups[]{
         {"Physical Crouch",RadialMod::PhysicalCrouch,110,RadialControl::Toggle},
         {"Set Physical Crouch",RadialMod::PhysicalCrouch,130},
         {"Reset heights",RadialMod::PhysicalCrouch,132,RadialControl::Reset}}},
-    {"HUD / Stats",{{"HUD Display",RadialMod::Stats,5,RadialControl::Toggle},{"Level Summary",RadialMod::Stats,4,RadialControl::Toggle},{"Configure HUD",RadialMod::Stats,1},{"Start level record",RadialMod::Stats,3},{"Level records",RadialMod::Stats,2}}},
+    {"HUD / Stats",{{"HUD Display",RadialMod::Stats,5,RadialControl::Toggle},{"Level Summary",RadialMod::Stats,4,RadialControl::Toggle},{"Configure HUD",RadialMod::Stats,1},{"Start level run",RadialMod::Stats,3},{"Run history",RadialMod::Stats,2}}},
     {"PAINSAW",{}},
     {"Glory Kills",{
         {"Calibrate punches",RadialMod::PhysicalGloryKills,150},
