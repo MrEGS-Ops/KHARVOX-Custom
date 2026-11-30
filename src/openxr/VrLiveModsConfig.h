@@ -109,11 +109,12 @@ float punchSpeedMetersPerSec{2.8f};
     bool sessionTimerEnabled{}; // session elapsed is NOT persisted, only this display preference
     int sessionTimerCorner{2};
     // Level readouts remain opt-in; records are stored separately.
-    std::array<bool,3> levelDisplayEnabled{{false,false,false}};
-    std::array<int,3> levelDisplayPosition{{117,129,141}};
-    std::array<bool,4> killDisplayEnabled{};
-    std::array<int,4> killDisplayPosition{{statsPixelPosition(8,80),statsPixelPosition(8,150),statsPixelPosition(8,220),statsPixelPosition(8,290)}};
+    std::array<bool,3> levelDisplayEnabled{{false,true,false}};
+    std::array<int,3> levelDisplayPosition{{statsPixelPosition(726,80),statsPixelPosition(726,10),statsPixelPosition(365,10)}};
+    std::array<bool,5> killDisplayEnabled{{false,false,false,false,true}};
+    std::array<int,5> killDisplayPosition{{statsPixelPosition(8,80),statsPixelPosition(8,150),statsPixelPosition(8,220),statsPixelPosition(8,290),statsPixelPosition(8,10)}};
     bool killStreakIndicator{true};
+    bool levelSummaryEnabled{true};
 };
 // Native Sync Action pacing is inverse to the displayed speed: lower Hz
 // gives a faster kill, higher Hz a slower one (30 = fast, 240 = slow).
@@ -148,14 +149,14 @@ inline bool vrStatsEnabled(const VrLiveSettings& s,int item) noexcept {
     if(item==1)return s.deathStatisticsEnabled;
     if(item==2)return s.campaignTimerEnabled;
     if(item==3)return s.sessionTimerEnabled;
-    return item>=4&&item<7?s.levelDisplayEnabled[item-4]:item>=7&&item<11?s.killDisplayEnabled[item-7]:false;
+    return item>=4&&item<7?s.levelDisplayEnabled[item-4]:item>=7&&item<12?s.killDisplayEnabled[item-7]:false;
 }
 inline int vrStatsCorner(const VrLiveSettings& s,int item) noexcept {
     if(item==0)return s.deathCounterCorner;
     if(item==1)return s.deathStatisticsCorner;
     if(item==2)return s.campaignTimerCorner;
     if(item==3)return s.sessionTimerCorner;
-    return item>=4&&item<7?s.levelDisplayPosition[item-4]:item>=7&&item<11?s.killDisplayPosition[item-7]:-1;
+    return item>=4&&item<7?s.levelDisplayPosition[item-4]:item>=7&&item<12?s.killDisplayPosition[item-7]:-1;
 }
 inline constexpr const char* vrStatsLabel(int item) noexcept {
     switch(item){
@@ -164,18 +165,19 @@ inline constexpr const char* vrStatsLabel(int item) noexcept {
         case 2:return "Campaign Run Timer";
         case 3:return "Session Timer";
         case 4:return "Level Time";
-        case 5:return "Level Best";
+        case 5:return "Best Time";
         case 6:return "Level Deaths";
         case 7:return "Kills";
         case 8:return "Session Kills";
         case 9:return "Campaign Kills";
         case 10:return "Lifetime Kills";
+        case 11:return "Best Kills";
         default:return "Unknown Stat";
     }
 }
 // Use the actual HUD panel rectangles, not only a cell ID, to prevent
 // closely-spaced positions from accidentally drawing over each other.
-inline constexpr int kVrStatsItemCount=11;
+inline constexpr int kVrStatsItemCount=12;
 inline constexpr bool vrStatsPositionsOverlap(int first,int firstPosition,
     int second,int secondPosition) noexcept {
     if(first<0||first>=kVrStatsItemCount
@@ -542,8 +544,12 @@ inline bool vrLiveLoad(const std::string& path,VrLiveSettings& out){
                 name=="level_best_position"?1:2]=value;
         }else if(name=="kill_display"){
             int index{},on{},position{};std::string extra;
-            if(!(row>>index>>on>>position)||index<0||index>=4||(on!=0&&on!=1)||(row>>extra))return false;
+            if(!(row>>index>>on>>position)||index<0||index>=5||(on!=0&&on!=1)||(row>>extra))return false;
             next.killDisplayEnabled[index]=on!=0;next.killDisplayPosition[index]=position;
+        }else if(name=="level_summary"){
+            int on{};std::string extra;
+            if(!(row>>on)||(on!=0&&on!=1)||(row>>extra))return false;
+            next.levelSummaryEnabled=on!=0;
         }else if(name=="kill_streak"){
             int on{};std::string extra;
             if(!(row>>on)||(on!=0&&on!=1)||(row>>extra))return false;
@@ -604,8 +610,9 @@ inline bool vrLiveSave(const std::string& path,const VrLiveSettings& s){
        <<"level_best_position "<<s.levelDisplayPosition[1]<<'\n'
        <<"level_deaths_enabled "<<(s.levelDisplayEnabled[2]?1:0)<<'\n'
        <<"level_deaths_position "<<s.levelDisplayPosition[2]<<'\n';
-    for(int i=0;i<4;++i)out<<"kill_display "<<i<<' '<<(s.killDisplayEnabled[i]?1:0)<<' '<<s.killDisplayPosition[i]<<'\n';
+    for(int i=0;i<5;++i)out<<"kill_display "<<i<<' '<<(s.killDisplayEnabled[i]?1:0)<<' '<<s.killDisplayPosition[i]<<'\n';
     out<<"kill_streak "<<(s.killStreakIndicator?1:0)<<'\n';
+    out<<"level_summary "<<(s.levelSummaryEnabled?1:0)<<'\n';
     out.flush();
     if(!out){out.close();fs::remove(tmp,ec);return false;}
     out.close();

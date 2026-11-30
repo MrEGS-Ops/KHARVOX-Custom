@@ -491,6 +491,7 @@ struct State {
     kharvox::LevelProgress levelProgress{};
     // Display-only, monotonic five-second completion toast; never persisted.
     std::atomic<std::uint64_t> levelResultNoticeStartedAtMs{};
+    kharvox::LevelSummary levelSummary{};
     kharvox::LevelLiveStats levelLiveStats{};
     kharvox::KillStats killStats{};
     kharvox::LevelRecords levelRecords{};
@@ -3499,6 +3500,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
     }
     kharvox::levelLiveObserveDeaths(live,deaths);
     kharvox::levelLiveAdvance(live,nativePause,now);
+    const bool summaryEdge=completedMenu&&!live.endMenuWasVisible&&live.started;
     kharvox::levelLiveObserveEndMenu(live,completedMenu,generation);
     if(progress.armed&&!progress.completed&&deaths>s.observedSessionDeaths){
         const auto increment=std::min<std::uint64_t>(
@@ -3525,7 +3527,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
             s.lastCompletedMissionKey=progress.verifiedMapKey;
         if(ranked){
             if(!kharvox::levelRecordsSave(kharvox::runtimePathA(
-                "level_best_records.cfg"),s.levelRecords))
+                "level_best_records_v3.cfg"),s.levelRecords))
                 log("[STATS] failed to persist ranked level run; retained in memory");
             else log("[STATS] ranked level run saved");
         }
@@ -3539,6 +3541,15 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
         }
         log("[LEVEL-STATS] end-level results recorded; timer disarmed, "
             "Level Time display off; new manual confirmation required");
+    }
+    if(summaryEdge){
+        auto& ls=s.levelSummary;ls={};ls.tracked=progress.completed&&progress.endMenuWasVisible==false;
+        ls.timeMs=ls.tracked?progress.completedTimeMs:live.time.elapsedMs;
+        ls.deaths=ls.tracked?progress.completedDeaths:live.deaths;
+        // Show the native candidate only in the live HUD until attribution is proven.
+        ls.kills=ls.tracked?progress.completedKills:kharvox::kLevelKillsUnknown;
+        if(ls.tracked){ls.missionKey=progress.verifiedMapKey;ls.timeBest=progress.bestUpdated;ls.deathsBest=progress.deathsBestUpdated;ls.killsBest=progress.killsBestUpdated;}
+        s.levelResultNoticeStartedAtMs.store(now,std::memory_order_release);
     }
     progress.endMenuWasVisible=completedMenu;
     if(progress.awaitingNextLevel&&!completedMenu&&levelPlayable
@@ -6854,8 +6865,9 @@ static void initializeOpenXR(VkInstance instance){std::lock_guard<std::mutex>l(m
     loadCampaignRunTime();
     loadGunslingerTutorial();
     loadGunslingerHolsters();
-    if(!kharvox::levelRecordsLoad(
-        kharvox::runtimePathA("level_best_records.cfg"),s.levelRecords))
+    const auto newRecordsPath=kharvox::runtimePathA("level_best_records_v3.cfg");
+    const auto recordsReadPath=std::filesystem::exists(newRecordsPath)?newRecordsPath:kharvox::runtimePathA("level_best_records.cfg");
+    if(!kharvox::levelRecordsLoad(recordsReadPath,s.levelRecords))
         log("[STATS] invalid saved level records; using safe empty records");
     else s.levelRecordsLoaded=true;
     if(!kharvox::vrLiveLoad(kharvox::runtimePathA("vr_live_mods_saved.cfg"),s.vrLiveSettings))
@@ -9134,10 +9146,8 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
         &&!s.quadMode&&!s.centeredQuadTransitionPending
         &&!s.immersiveCinematicActive;
     const bool resultsBannerView=KharvoxHudEndOfLevelMenuActive()
-        &&s.levelProgress.completed&&s.levelProgress.completedTimeMs>0
-        &&kharvox::levelResultNoticeVisible(
-            s.levelResultNoticeStartedAtMs.load(std::memory_order_acquire),
-            GetTickCount64())
+        &&s.vrLiveSettings.levelSummaryEnabled
+        &&kharvox::levelSummaryOpacity(s.levelResultNoticeStartedAtMs.load(std::memory_order_acquire),GetTickCount64())>0.f
         &&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed
         &&!controllerReconnectBannerVisible()
         &&!s.firstTimeSetupNotice.visible&&!s.gameplayWelcomeNotice.visible;

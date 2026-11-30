@@ -194,7 +194,7 @@ int main(){
     assert(std::string(vrStatsLabel(10))=="Lifetime Kills");
     assert(vrStatsEnabled(levelWidgets,7)&&vrStatsEnabled(levelWidgets,10));
     assert(std::string(vrStatsLabel(4))=="Level Time");
-    assert(std::string(vrStatsLabel(5))=="Level Best");
+    assert(std::string(vrStatsLabel(5))=="Best Time");
     assert(std::string(vrStatsLabel(6))=="Level Deaths");
     assert(kCampaignMissions.size()==13);
     assert(std::string(kCampaignMissions[0].key)=="campaign/01");
@@ -239,7 +239,7 @@ int main(){
     assert(!vrConfirmLevelStop(timedStop,25001)); // timed out
     assert(vrConfirmLevelStop(timedStop,25002));
     assert(!vrStatsSetCorner(levelWidgets,4,-2));
-    assert(!vrStatsSetEnabled(levelWidgets,7,true));
+    assert(!vrStatsSetEnabled(levelWidgets,kVrStatsItemCount,true));
     // Active level statistics start ONLY after a confirmed timed attempt.
     // The same confirmation resets Level Time AND Level Deaths to zero.
     LevelProgress progression{};

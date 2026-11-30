@@ -17,7 +17,7 @@ const RadialGroup radialGroups[]{
         {"Physical Crouch",RadialMod::PhysicalCrouch,110,RadialControl::Toggle},
         {"Set Physical Crouch",RadialMod::PhysicalCrouch,130},
         {"Reset heights",RadialMod::PhysicalCrouch,132,RadialControl::Reset}}},
-    {"HUD / Stats",{{"Edit HUD",RadialMod::Stats,1},{"Level records",RadialMod::Stats,2}}},
+    {"HUD / Stats",{{"Start level record",RadialMod::Stats,3},{"Configure HUD",RadialMod::Stats,1},{"Level records",RadialMod::Stats,2},{"Level Summary",RadialMod::Stats,4,RadialControl::Toggle}}},
     {"PAINSAW",{}},
     {"Glory Kills",{
         {"Punch threshold",RadialMod::PhysicalGloryKills,130,RadialControl::Stepper},
@@ -152,6 +152,10 @@ void radialInput(int hit,bool click,bool rightGrip){
         }else if(setting.mod==RadialMod::PhysicalCrouch&&setting.action==130)openVrCombinedCrouch();
         else if(setting.mod==RadialMod::WeaponGrip)openCalibrationWheel();
         else if(setting.mod==RadialMod::Stats){
+            if(setting.action==4){const auto before=s.vrLiveSettings;s.vrLiveSettings.levelSummaryEnabled=!before.levelSummaryEnabled;
+                if(!saveVrLiveSettings()){s.vrLiveSettings=before;m.message="Could not save Level Summary setting.";}
+                else{m.message=s.vrLiveSettings.levelSummaryEnabled?"Level Summary ON":"Level Summary OFF";kharvox::queueMenuSaveCue(s.configSaveCues,true,true,GetTickCount64());}return;}
+            if(setting.action==3){m.message="Automatic mission ID not verified. Select your mission in Level Records.";}
             m.page=setting.action==1?VrMenuPage::Stats:VrMenuPage::Records;
             m.hudDraft=s.vrLiveSettings;
             m.hudDrag=m.hudSelection=-1;
@@ -166,8 +170,8 @@ void radialInput(int hit,bool click,bool rightGrip){
 // Disabled widgets grouped by kind. Coordinates are shared with hit testing.
 int hudTrayX(int item){return item>=7?6:item==0||item==1||item==6?353:700;}
 int hudTrayY(int item){
-    const int row=item>=7?item-7:item==0?0:item==1?1:item==6?2:item-2;
-    return 494+row*37;
+    const int row=item>=7?(item==11?0:item-6):item==0?0:item==1?1:item==6?2:item-2;
+    return 457+row*37;
 }
 bool hudInTray(int x,int y,int item){return x>=hudTrayX(item)&&x<hudTrayX(item)+254&&y>=hudTrayY(item)&&y<hudTrayY(item)+35;}
 int hudTarget(int x,int y){

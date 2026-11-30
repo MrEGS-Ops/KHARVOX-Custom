@@ -223,6 +223,19 @@ inline void levelProgressAdvance(LevelProgress& progress,
 }
 // Separate live HUD measurements from the opt-in ranked record attempt.
 // Showing LEVEL TIME/LEVEL DEATHS must never arm a record or save one.
+struct LevelSummary {
+    std::uint64_t timeMs{},deaths{};
+    std::uint32_t kills{kLevelKillsUnknown};
+    bool tracked{},timeBest{},deathsBest{},killsBest{};
+    std::string missionKey;
+};
+inline float levelSummaryOpacity(std::uint64_t started,std::uint64_t now){
+    if(!started||now<started||now-started>=9250)return 0.f;
+    const auto age=now-started;
+    if(age<250)return float(age)/250.f;
+    if(age<=8250)return 1.f;
+    return float(9250-age)/1000.f;
+}
 struct LevelLiveStats {
     CampaignRunTime time{};
     std::uint64_t deaths{};

@@ -561,6 +561,7 @@ bool handleVrLevelRecordTrack(int missionIndex){
     // unrelated death/session/campaign counters are never reset here.
     const auto previousHud=s.vrLiveSettings;
     kharvox::vrStatsSetEnabled(s.vrLiveSettings,4,true);
+    kharvox::vrStatsSetEnabled(s.vrLiveSettings,7,true);
     if(!saveVrLiveSettings()){
         s.vrLiveSettings=previousHud;
         log("[LEVEL-STATS] timed run started but Level Time HUD setting could not be saved");
@@ -610,7 +611,7 @@ bool handleVrLevelRecordReset(int action) {
         }
     }else kharvox::levelRecordsResetAll(s.levelRecords);
     if(!kharvox::levelRecordsSave(
-        kharvox::runtimePathA("level_best_records.cfg"),s.levelRecords)){
+        kharvox::runtimePathA("level_best_records_v3.cfg"),s.levelRecords)){
         s.levelRecords=std::move(previous);
         menu.message="Could not save record reset; records restored in memory.";
         return true;

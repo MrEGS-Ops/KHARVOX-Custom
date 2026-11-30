@@ -80,7 +80,8 @@ void paintVrHandMenu() {
     // itself occupies only this small top-centre banner. All other pixels
     // are transparent while the warning is shown.
     constexpr int bannerX=166,bannerY=174,bannerW=628,bannerH=108;
-    constexpr int resultX=173,resultY=515,resultW=614,resultH=126;
+    constexpr int resultX=173,resultY=22,resultW=614,resultH=126;
+    const auto summaryOpacity=kharvox::levelSummaryOpacity(s.levelResultNoticeStartedAtMs.load(std::memory_order_acquire),GetTickCount64());
     const bool disconnectView=controllerReconnectBannerVisible();
     const bool firstTimeSetupView=!disconnectView
         &&s.firstTimeSetupNotice.visible
@@ -91,10 +92,7 @@ void paintVrHandMenu() {
     const bool resultView=!disconnectView&&!firstTimeSetupView
         &&!gameplayWelcomeView&&m.mode==kharvox::VrHandMenuMode::Closed
         &&KharvoxHudEndOfLevelMenuActive()
-        &&s.levelProgress.completed&&s.levelProgress.completedTimeMs>0
-        &&kharvox::levelResultNoticeVisible(
-            s.levelResultNoticeStartedAtMs.load(std::memory_order_acquire),
-            GetTickCount64());
+        &&s.vrLiveSettings.levelSummaryEnabled&&summaryOpacity>0.f;
     const bool objectCalibrationView=!disconnectView
         &&!firstTimeSetupView&&!gameplayWelcomeView
         &&s.objectGripCalibrating;
@@ -160,7 +158,8 @@ void paintVrHandMenu() {
         fill(welcomeX+7,welcomeY,welcomeW-7,4,RGB(66,91,105));
         fill(welcomeX+24,welcomeY+75,welcomeW-48,2,RGB(66,91,105));
     }else if(resultView){
-        const auto accent=s.levelProgress.bestUpdated
+        const auto& ls=s.levelSummary;
+        const auto accent=ls.timeBest||ls.deathsBest||ls.killsBest
             ?RGB(255,207,66):RGB(55,209,214);
         fill(resultX,resultY,resultW,resultH,RGB(17,23,31));
         fill(resultX,resultY,7,resultH,accent);
@@ -327,24 +326,23 @@ void paintVrHandMenu() {
         SelectObject(dc,smallFont);
         centerLine(welcomeY+349,"(This notice will only appear once)",muted);
     }else if(resultView){
-        const bool newBest=s.levelProgress.bestUpdated;
-        const auto accent=newBest?RGB(255,207,66):RGB(84,233,214);
-        SelectObject(dc,regular);
-        write(resultX+27,resultY+16,newBest?"NEW PERSONAL BEST!"
-            :"LEVEL TIME",accent);
+        const auto& ls=s.levelSummary;
+        const auto gold=RGB(255,207,66);
         SelectObject(dc,smallFont);
-        write(resultX+27,resultY+58,
-            kharvox::campaignRunTimeText(s.levelProgress.completedTimeMs),white);
-        if(newBest){
-            write(resultX+252,resultY+58,s.levelProgress.previousBestMs
-                ?std::string("BEAT PREVIOUS BEST BY ")
-                    +kharvox::campaignRunTimeText(s.levelProgress.bestImprovementMs)
-                :std::string("FIRST RECORDED COMPLETION!"),accent);
-        }else{
-            write(resultX+252,resultY+58,"Personal best unchanged.",muted);
-        }
-        write(resultX+27,resultY+92,
-            "Completed mission: "+s.levelProgress.verifiedMapKey,muted);
+        std::string title="LEVEL COMPLETE";
+        for(const auto& mission:kharvox::kCampaignMissions)if(ls.missionKey==mission.key){title+=" - ";title+=mission.title;break;}
+        write(resultX+20,resultY+10,title,white);
+        write(resultX+20,resultY+39,"TIME",ls.timeBest?gold:muted);
+        write(resultX+235,resultY+39,"DEATHS",ls.deathsBest?gold:muted);
+        write(resultX+435,resultY+39,"KILLS",ls.killsBest?gold:muted);
+        SelectObject(dc,regular);
+        write(resultX+20,resultY+61,kharvox::campaignRunTimeText(ls.timeMs),ls.timeBest?gold:white);
+        write(resultX+235,resultY+61,std::to_string(ls.deaths),ls.deathsBest?gold:white);
+        write(resultX+435,resultY+61,ls.kills==kharvox::kLevelKillsUnknown?std::string("--"):std::to_string(ls.kills),ls.killsBest?gold:white);
+        SelectObject(dc,smallFont);
+        if(ls.timeBest)write(resultX+20,resultY+95,"NEW BEST",gold);
+        if(ls.deathsBest)write(resultX+235,resultY+95,"NEW BEST",gold);
+        if(ls.killsBest)write(resultX+435,resultY+95,"NEW BEST",gold);
     }else if(objectCalibrationView){
         // Instructions rendered by calibrationGuide below.
     }else if(statsLiveView||guideView||gunslingerView||editingHud){
@@ -359,6 +357,11 @@ void paintVrHandMenu() {
                 write(x+16,y+28,std::to_string(i==0
                     ?KharvoxHudCampaignDeathCount()
                     :KharvoxHudCampaignSessionDeaths()),RGB(235,92,99));
+            }else if(i==11){
+                write(x+16,y+5,"BEST KILLS",muted);SelectObject(dc,regular);
+                const auto key=s.levelProgress.armed?s.levelProgress.verifiedMapKey:std::string{};
+                const auto ranks=kharvox::levelRankedKillRuns(s.levelRecords,key);
+                write(x+16,y+28,ranks.empty()?std::string("--"):std::to_string(ranks.front().kills),RGB(235,202,132));
             }else if(i>=7){
                 const auto& k=s.killStats;
                 const char* labels[]{"KILLS","SESSION KILLS","CAMPAIGN KILLS","LIFETIME KILLS"};
@@ -399,7 +402,7 @@ void paintVrHandMenu() {
                 const auto best=bestRecord?bestRecord->timeMs:0;
                 write(x+16,y+5,i==2?"CAMPAIGN TIME"
                     :i==3?"SESSION TIME":i==4?"LEVEL TIME"
-                    :lastLevel?"LAST LEVEL BEST":"LEVEL BEST",muted);
+                    :"BEST TIME",muted);
                 SelectObject(dc,regular);
                 const auto displayedTime=i==2?s.campaignRunTime.elapsedMs:
                     i==3?s.sessionRunTime.elapsedMs:
@@ -427,7 +430,7 @@ void paintVrHandMenu() {
         if(editingHud){
             SelectObject(dc,smallFont);
             write(332,335,"CLICK AND DRAG INTO POSITION",muted);
-            write(16,467,"KILLS",muted);write(363,467,"DEATHS",muted);write(710,467,"TIMERS",muted);
+            write(16,430,"KILLS",muted);write(363,430,"DEATHS",muted);write(710,430,"TIMERS",muted);
             for(int i=0;i<kharvox::kVrStatsItemCount;++i){
                 if(!statsVisible[i]&&m.hudDrag!=i){
                     fill(hudTrayX(i),hudTrayY(i),254,35,RGB(45,49,54));
@@ -617,6 +620,7 @@ void paintVrHandMenu() {
                     const bool toggle=option.control==RadialControl::Toggle;
                     const bool on=option.mod==RadialMod::PhysicalCrouch?s.customMods.physicalCrouch:
                         option.mod==RadialMod::Gunslinger?s.gunslingerTutorial.enabled&&s.gunslingerTutorial.step<kharvox::gunslingerLessonCount:
+                        option.mod==RadialMod::Stats?s.vrLiveSettings.levelSummaryEnabled:
                         s.vrLiveSettings.gaussRequireTwoHandFire;
                     const char* hands[]{"RIGHT","LEFT","BOTH"};
                     control(x,y,w,h,"",hot,white);
@@ -1405,7 +1409,7 @@ void paintVrHandMenu() {
                     &&y>=welcomeY&&y<welcomeY+welcomeH?255:0)
             :resultView
                 ?(x>=resultX&&x<resultX+resultW
-                    &&y>=resultY&&y<resultY+resultH?245:0)
+                    &&y>=resultY&&y<resultY+resultH?int(245*summaryOpacity):0)
             :weaponGuide?(x>=12&&x<948&&y>=kharvox::calibrationGuideTop&&y<kharvox::calibrationGuideTop+kharvox::weaponGuideHeight?225:devPanel&&x>=630&&x<938&&y>=144&&y<576?255:0)
             :radialView||pickingWeapon?([&](){
                 if(radialView&&noticeX>=0&&x>=noticeX&&x<noticeX+noticeW
