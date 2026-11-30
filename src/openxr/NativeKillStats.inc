@@ -61,3 +61,27 @@ void serviceKillStats(bool playable,bool frontMenu,std::uint64_t generation,std:
     }
     if(k.dirty&&(!playable||now-k.lastSave>=1000)&&!saveKillStats())k.lastSave=now;
 }
+
+// Candidate fields from prior static EXE investigation. Diagnostic only:
+// exact native string layout and mission mapping require in-game confirmation.
+std::string readCandidateMapString(std::uintptr_t address){
+    std::uint32_t length{};std::uintptr_t ptr{};
+    if(!guidedReadNative(address+8,length)||length==0||length>255||!guidedReadNative(address+16,ptr)||ptr<0x10000)return {};
+    std::array<char,256> bytes{};SIZE_T count{};
+    if(!ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<const void*>(ptr),bytes.data(),length,&count)||count!=length)return {};
+    std::string value(bytes.data(),length);
+    if(!value.empty()&&value.back()=='\0')value.pop_back();
+    for(unsigned char ch:value)if(ch<32||ch>126)return {};
+    return value;
+}
+void serviceMapIdentityResearch(bool playable,std::uint64_t now){
+    static std::uint64_t last{};static std::string old;
+    if(!playable||now-last<500)return;last=now;
+    if(!nativeKillSignatureVerified())return;
+    const auto base=reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));std::uintptr_t game{};
+    if(!guidedReadNative(base+0x5b0f6d0,game)||!game)return;
+    const auto map=readCandidateMapString(game+0x285c18);
+    const auto file=readCandidateMapString(game+0x29a080);
+    const auto value="mapName="+map+" mapFileName="+file;
+    if(value!=old){log("[MISSION-ID] "+value+" attribution=UNVERIFIED");old=value;}
+}

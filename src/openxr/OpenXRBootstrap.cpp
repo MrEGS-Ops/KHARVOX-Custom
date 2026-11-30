@@ -326,6 +326,8 @@ struct State {
     PhysicalGlorykillHands physicalGlorykillHands{PhysicalGlorykillHands::Both};
     std::array<bool,2> physicalPunchArmed{};
     std::array<kharvox::PhysicalPunchGesture,2> punchTuningHistory{};
+    kharvox::PunchGestureResult lastPunchSample{};
+    bool lastPunchSampleAvailable{},lastPunchLegacy{};
     XrTime physicalPunchCooldownUntil{};
     XrTime boxingPoseStartedAt{},headFocusHeldUntil{};
     bool boxingHeadFocus{};
@@ -3475,6 +3477,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
     const bool completedMenu=KharvoxHudEndOfLevelMenuActive();
     const bool nativePause=KharvoxHudPauseMenuActive();
     serviceKillStats(levelPlayable||completedMenu,frontMenuContext,generation,now);
+    serviceMapIdentityResearch(levelPlayable,now);
     // A short transition/loading quad isn't proof of the title screen.
     // Only a sustained, normal front-menu presentation cancels an attempt.
     const bool returnedToMainMenu=kharvox::levelFrontMenuConfirmed(
@@ -4747,10 +4750,11 @@ void updateGameplayActions(XrTime displayTime){
     }
     const bool physicalPunchContext=s.physicalGlorykillEnabled
         &&gameplay&&!fullscreenMenu&&!weaponWheelActive;
+    const bool punchPreview=s.vrHandMenu.mode!=kharvox::VrHandMenuMode::Closed&&s.vrHandMenu.page==kharvox::VrMenuPage::Dev;
     const std::array<const ControllerPose*,2> punchControllers{{&s.rightController,&s.leftController}};
     const std::array<const char*,2> punchHandNames{{"right","left"}};
     const auto& punchTune=s.vrHandMenu.punchTuning;
-    if(!physicalPunchContext){
+    if(!physicalPunchContext&&!punchPreview){
         s.physicalPunchArmed={false,false};s.punchTuningHistory={};
     }else{
         const float punchThreshold=s.physicalGlorykillSpeed;
@@ -4769,7 +4773,7 @@ void updateGameplayActions(XrTime displayTime){
             if(strike.speed<=rearmSpeed)s.physicalPunchArmed[hand]=true;
             const bool legacyReady=s.physicalPunchArmed[hand]&&strike.speed>=punchThreshold;
             bool gestureReady=false;
-            if(punchTune.mode){
+            if(punchTune.mode||punchPreview){
                 const auto& grip=hand==0?s.rightGripController:s.leftGripController;
                 const auto pos=subtractVector(grip.position,s.trackingHeadPosition);
                 const auto axis=rotateVector(controller.orientation,{0.f,0.f,-1.f});
@@ -4777,6 +4781,9 @@ void updateGameplayActions(XrTime displayTime){
                     {pos.x,pos.y,pos.z},{axis.x,axis.y,axis.z},punchThreshold,punchTune,
                     grip.valid&&grip.positionTracked&&controller.positionTracked&&s.trackingHeadPositionValid);
                 gestureReady=candidate.triggered;
+                if(candidate.valid&&candidate.distance>0.f&&(candidate.triggered||candidate.reportRejected||legacyReady||!s.lastPunchSampleAvailable||candidate.speed>s.lastPunchSample.speed)){
+                    s.lastPunchSample=candidate;s.lastPunchSampleAvailable=true;s.lastPunchLegacy=legacyReady;
+                }
                 if(candidate.reportRejected||gestureReady||(legacyReady&&displayTime>=s.physicalPunchCooldownUntil)){
                     std::ostringstream detail;
                     detail<<"[PUNCH-TUNE] hand="<<punchHandNames[hand]<<" mode="<<punchTune.mode
@@ -4787,6 +4794,7 @@ void updateGameplayActions(XrTime displayTime){
                     log(detail.str());
                 }
             }
+            if(punchPreview||!physicalPunchContext)continue; // no gameplay melee while tuning
             if(!(punchTune.mode==2?gestureReady:legacyReady)||displayTime<s.physicalPunchCooldownUntil)continue;
             s.physicalPunchArmed={false,false};
             s.physicalPunchCooldownUntil=displayTime+350000000;

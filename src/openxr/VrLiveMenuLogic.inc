@@ -173,7 +173,7 @@ VrLiveModOverview vrDevOptionOverview(kharvox::VrMenuDevOption option){
             "Held movement auto-enables kick-only grab.",
             "Read-only comparison tests."}}};
         case D::GrappleAnchor:return {{{"Kick a movable prop, then hold Grip.","Fixed 2 metre reach; no automatic melee.","Discovery and laser enable automatically.","Surface contact remains estimated.","Other grab variants retired from DEV.","Native research remains separate."}}};
-        case D::PunchTuning:return {{{"Legacy melee works by default.","Monitor compares gestures without blocking melee.","Experimental mode applies tuned gesture checks.","Point and trigger on a slider to adjust.","A cycles selected value; mode cycles on A.","Session only; no restart required."}}};
+        case D::PunchTuning:return {{{"Legacy: speed only (recommended).","Monitor: compare without blocking melee.","Straight punch: every check must pass.","Try a punch here; no in-game melee fires.","Green = passes. Red = below requirement.","Higher aim/wrist angles are more forgiving."}}};
         case D::KillCounterResearch:return {{{"Read-only native kill-stat candidates.","Weapon, glory, chainsaw, barrel and multi-kills.","Check attribution, despawn and reload.","Candidate totals logged; not a production HUD.","NEXT records an observation, not a pass.","Close DEV to begin."}}};
         case D::BodyAnchorResearch:return {{{"Live zone rings and heading diagram.","Guided movement or free-play stress test.","Compare A original / B rigid / C adaptive.","Torso is estimated, not physically tracked.","Temporary modes; original offsets retained.","Close DEV to begin."}}};
         case D::Experimental:return {{{

@@ -23,16 +23,16 @@ inline PunchVec punchUnit(PunchVec p){const float n=punchLength(p);return n>.000
  // 2 experimental gesture owns melee. Default always returns to legacy.
 struct PunchGestureTuning {
     int mode{};
-    float angle{45.f},distanceCm{6.f},straightness{90.f},axisRotation{35.f},historyMs{35.f},acceleration{4.f};
+    float angle{75.f},distanceCm{3.f},straightness{75.f},axisRotation{75.f},historyMs{15.f},acceleration{0.f};
 };
 struct PunchTuneRange {const char* label;float PunchGestureTuning::* value;float lo,hi,step;};
 inline constexpr PunchTuneRange punchTuneRanges[]{
-    {"ALIGNMENT DEG",&PunchGestureTuning::angle,15.f,90.f,5.f},
-    {"TRAVEL CM",&PunchGestureTuning::distanceCm,2.f,20.f,1.f},
-    {"STRAIGHTNESS %",&PunchGestureTuning::straightness,65.f,100.f,5.f},
-    {"AXIS ROTATION DEG",&PunchGestureTuning::axisRotation,10.f,90.f,5.f},
-    {"HISTORY MS",&PunchGestureTuning::historyMs,15.f,100.f,5.f},
-    {"ACCEL M/S2",&PunchGestureTuning::acceleration,0.f,30.f,2.f}
+    {"Aim tolerance (deg)",&PunchGestureTuning::angle,15.f,90.f,5.f},
+    {"Minimum travel (cm)",&PunchGestureTuning::distanceCm,2.f,20.f,1.f},
+    {"Path straightness (%)",&PunchGestureTuning::straightness,65.f,100.f,5.f},
+    {"Wrist turn allowed (deg)",&PunchGestureTuning::axisRotation,10.f,90.f,5.f},
+    {"Minimum motion (ms)",&PunchGestureTuning::historyMs,15.f,100.f,5.f},
+    {"Minimum acceleration",&PunchGestureTuning::acceleration,0.f,30.f,2.f}
 };
 inline void adjustPunchTuning(PunchGestureTuning& c,int index,float fraction=-1.f){
     if(index==0){c.mode=(c.mode+1)%3;return;}
@@ -49,6 +49,8 @@ struct PhysicalPunchGesture {
 };
 struct PunchGestureResult {
     bool valid{},triggered{},reportRejected{};
+    unsigned checks{}; // bit 0 speed, 1 travel, 2 duration, 3 straightness, 4 alignment, 5 wrist, 6 acceleration
+    float durationMs{};
     float speed{},distance{},straightness{},alignment{},acceleration{},axisStability{};
 };
 // Head-relative translation removes common headset/hand displacement without
@@ -92,6 +94,14 @@ inline PunchGestureResult updatePhysicalPunch(PhysicalPunchGesture& g,
     out.alignment=out.distance>.00001f?punchDot(punchUnit(displacement),aimAxis):0.f;
     out.acceleration=(speed-g.startSpeed)/std::max(duration,.001f);out.axisStability=g.minAxisDot;
     const float alignment=std::cos(tuning.angle*.01745329252f),axisLimit=std::cos(tuning.axisRotation*.01745329252f);
+    out.durationMs=duration*1000.f;
+    if(speed>=threshold)out.checks|=1u;
+    if(out.distance>=tuning.distanceCm*.01f)out.checks|=2u;
+    if(duration>=tuning.historyMs*.001f)out.checks|=4u;
+    if(out.straightness>=tuning.straightness*.01f)out.checks|=8u;
+    if(out.alignment>=alignment&&g.alignedTravel>=g.path*alignment)out.checks|=16u;
+    if(g.minAxisDot>=axisLimit)out.checks|=32u;
+    if(out.acceleration>=tuning.acceleration)out.checks|=64u;
     const bool enoughMotion=duration>=tuning.historyMs*.001f&&out.distance>=tuning.distanceCm*.01f;
     const bool geometry=out.straightness>=tuning.straightness*.01f&&out.alignment>=alignment
         &&g.alignedTravel>=g.path*alignment&&g.minAxisDot>=axisLimit;

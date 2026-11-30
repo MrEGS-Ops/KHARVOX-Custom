@@ -1143,7 +1143,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                     const float fraction=pointed==chosen&&std::isfinite(m.cursorX)?std::clamp((m.cursorX-556.f)/338.f,0.f,1.f):-1.f;
                     kharvox::adjustPunchTuning(m.punchTuning,index,fraction);
                     s.punchTuningHistory={};s.physicalPunchArmed={false,false};s.physicalPunchPulseUntil=0;
-                    m.message=index?"Punch tuning changed; close DEV to test.":m.punchTuning.mode==0?"Legacy melee restored.":m.punchTuning.mode==1?"Monitor: legacy melee unchanged.":"Experimental gesture controls melee.";
+                    m.message=index?"Green = passes, red = fails; punch again here.":m.punchTuning.mode==0?"Legacy melee restored.":m.punchTuning.mode==1?"Monitor: legacy melee unchanged.":"Experimental gesture controls melee.";
                     log("[PUNCH-TUNE] mode="+std::to_string(m.punchTuning.mode)+" adjusted="+std::to_string(index));
                 }else if(kind==D::SpatialZoneLock){
                     if(chosen==130){

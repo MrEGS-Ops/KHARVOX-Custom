@@ -931,7 +931,7 @@ void paintVrHandMenu() {
                 :opt==D::GaussTwoHandFire?"PERSISTENT FIRE SETTING":"SESSION-ONLY DEVELOPER TOOL",muted);
             if(opt==D::PunchTuning){
                 const auto& cfg=m.punchTuning;
-                const char* modes[]{"MODE: LEGACY (WORKING)","MODE: MONITOR (NO BLOCKING)","MODE: EXPERIMENTAL GESTURE"};
+                const char* modes[]{"LEGACY - SPEED ONLY","MONITOR - LEGACY MELEE","STRAIGHT PUNCH - EXPERIMENT"};
                 for(int k=0;k<7;++k){
                     const int y=186+k*58;
                     const bool hot=m.hovered==130+k||(m.navigation.usingStick&&m.navigation.actionIndex==k);
@@ -939,11 +939,20 @@ void paintVrHandMenu() {
                     if(k==0){write(548,y+13,modes[cfg.mode],cfg.mode==2?RGB(255,196,112):RGB(128,255,177));continue;}
                     const auto& range=kharvox::punchTuneRanges[k-1];const float value=cfg.*range.value;
                     write(548,y+3,std::string(range.label)+"  "+std::to_string(int(value)),white);
+                    if(s.lastPunchSampleAvailable){
+                        const auto& q=s.lastPunchSample;
+                        const float actual[]{std::acos(std::clamp(q.alignment,-1.f,1.f))*57.29578f,q.distance*100.f,q.straightness*100.f,std::acos(std::clamp(q.axisStability,-1.f,1.f))*57.29578f,q.durationMs,q.acceleration};
+                        const bool pass=k==1?actual[k-1]<=value:k==4?actual[k-1]<=value:actual[k-1]>=value;
+                        write(788,y+3,"Seen "+std::to_string(int(actual[k-1])),pass?RGB(128,255,177):RGB(255,126,126));
+                        const int px=556+int(std::clamp((actual[k-1]-range.lo)/(range.hi-range.lo),0.f,1.f)*338.f);
+                        fill(px-2,y+32,4,11,pass?RGB(128,255,177):RGB(255,126,126));
+                    }
                     fill(556,y+36,338,3,RGB(85,104,121));
                     const int x=556+int((value-range.lo)/(range.hi-range.lo)*338.f);
                     fill(x-4,y+29,8,16,RGB(55,209,214));
                 }
-                write(538,609,"Speed: normal Physical GK setting.",muted);
+                if(s.lastPunchSampleAvailable){const auto& q=s.lastPunchSample;char line[96]{};std::snprintf(line,sizeof(line),"Last: %.1f m/s / %.1f m/s  %s",q.speed,s.physicalGlorykillSpeed,q.triggered?"PASS":"NOT ACCEPTED");write(538,609,line,q.triggered?RGB(128,255,177):RGB(255,160,120));}
+                else write(538,609,"Try a punch here to see measurements.",muted);
             }else if(opt==D::SpatialZoneLock){
                 const std::array<std::string,4> labels{
                     m.spatialZoneLock?"SPATIAL LOCK: ON":"SPATIAL LOCK: OFF",
