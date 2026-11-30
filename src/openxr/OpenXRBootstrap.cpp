@@ -324,6 +324,7 @@ struct State {
     float physicalGlorykillSpeed{2.8f};
     PhysicalGlorykillHands physicalGlorykillHands{PhysicalGlorykillHands::Both};
     std::array<bool,2> physicalPunchArmed{};
+    std::array<kharvox::PhysicalPunchGesture,2> punchTuningHistory{};
     XrTime physicalPunchCooldownUntil{};
     XrTime boxingPoseStartedAt{},headFocusHeldUntil{};
     bool boxingHeadFocus{};
@@ -4733,8 +4734,9 @@ void updateGameplayActions(XrTime displayTime){
         &&gameplay&&!fullscreenMenu&&!weaponWheelActive;
     const std::array<const ControllerPose*,2> punchControllers{{&s.rightController,&s.leftController}};
     const std::array<const char*,2> punchHandNames{{"right","left"}};
+    const auto& punchTune=s.vrHandMenu.punchTuning;
     if(!physicalPunchContext){
-        s.physicalPunchArmed={false,false};
+        s.physicalPunchArmed={false,false};s.punchTuningHistory={};
     }else{
         const float punchThreshold=s.physicalGlorykillSpeed;
         const float rearmSpeed=punchThreshold*.45f;
@@ -4742,15 +4744,35 @@ void updateGameplayActions(XrTime displayTime){
             const bool handAllowed=hand==0
                 ?s.physicalGlorykillHands!=PhysicalGlorykillHands::Left
                 :s.physicalGlorykillHands!=PhysicalGlorykillHands::Right;
-            if(!handAllowed){s.physicalPunchArmed[hand]=false;continue;}
+            if(!handAllowed){s.physicalPunchArmed[hand]=false;s.punchTuningHistory[hand]={};continue;}
             const auto& controller=*punchControllers[hand];
-            if(!controller.valid||!controller.linearVelocityValid){s.physicalPunchArmed[hand]=false;continue;}
+            if(!controller.valid||!controller.linearVelocityValid){s.physicalPunchArmed[hand]=false;s.punchTuningHistory[hand]={};continue;}
             const auto& velocity=controller.linearVelocity;
             const auto strike=kharvox::classifyPhysicalPunch(velocity.x,velocity.y,velocity.z,punchThreshold);
             if(!strike.valid){s.physicalPunchArmed[hand]=false;continue;}
-            if(s.behindHeadWheelActive){s.physicalPunchArmed[hand]=false;continue;}
+            if(s.behindHeadWheelActive){s.physicalPunchArmed[hand]=false;s.punchTuningHistory[hand]={};continue;}
             if(strike.speed<=rearmSpeed)s.physicalPunchArmed[hand]=true;
-            if(!s.physicalPunchArmed[hand]||strike.speed<punchThreshold||displayTime<s.physicalPunchCooldownUntil)continue;
+            const bool legacyReady=s.physicalPunchArmed[hand]&&strike.speed>=punchThreshold;
+            bool gestureReady=false;
+            if(punchTune.mode){
+                const auto& grip=hand==0?s.rightGripController:s.leftGripController;
+                const auto pos=subtractVector(grip.position,s.trackingHeadPosition);
+                const auto axis=rotateVector(controller.orientation,{0.f,0.f,-1.f});
+                const auto candidate=kharvox::updatePhysicalPunch(s.punchTuningHistory[hand],displayTime,
+                    {pos.x,pos.y,pos.z},{axis.x,axis.y,axis.z},punchThreshold,punchTune,
+                    grip.valid&&grip.positionTracked&&controller.positionTracked&&s.trackingHeadPositionValid);
+                gestureReady=candidate.triggered;
+                if(candidate.reportRejected||gestureReady||(legacyReady&&displayTime>=s.physicalPunchCooldownUntil)){
+                    std::ostringstream detail;
+                    detail<<"[PUNCH-TUNE] hand="<<punchHandNames[hand]<<" mode="<<punchTune.mode
+                        <<" legacy="<<legacyReady<<" gesture="<<gestureReady<<" valid="<<candidate.valid
+                        <<" speed="<<candidate.speed<<" travel="<<candidate.distance
+                        <<" straightness="<<candidate.straightness<<" alignment="<<candidate.alignment
+                        <<" acceleration="<<candidate.acceleration<<" axis_stability="<<candidate.axisStability;
+                    log(detail.str());
+                }
+            }
+            if(!(punchTune.mode==2?gestureReady:legacyReady)||displayTime<s.physicalPunchCooldownUntil)continue;
             s.physicalPunchArmed={false,false};
             s.physicalPunchCooldownUntil=displayTime+350000000;
             std::ostringstream o;

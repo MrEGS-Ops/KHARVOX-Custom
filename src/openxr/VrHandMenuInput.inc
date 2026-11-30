@@ -517,11 +517,11 @@ int vrMenuRayTarget(float&pixelX,float&pixelY,XrTime displayTime,bool left=false
             if(row<0||row>=static_cast<int>(list.size()))return -1;
             const int optionY=186;
             const int optionCount=list[row].developer
-                ==kharvox::VrMenuDevOption::BodyAnchorResearch?5:list[row].developer==kharvox::VrMenuDevOption::KillCounterResearch?1:list[row].developer==kharvox::VrMenuDevOption::SpatialZoneLock?4:list[row].developer==kharvox::VrMenuDevOption::GuidedTesting?5:list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch?7:list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor?1:expInline?3:list[row].mod==kharvox::VrLiveMod::Gunslinger?3:5;
+                ==kharvox::VrMenuDevOption::PunchTuning?7:list[row].developer==kharvox::VrMenuDevOption::BodyAnchorResearch?5:list[row].developer==kharvox::VrMenuDevOption::KillCounterResearch?1:list[row].developer==kharvox::VrMenuDevOption::SpatialZoneLock?4:list[row].developer==kharvox::VrMenuDevOption::GuidedTesting?5:list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch?7:list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor?1:expInline?3:list[row].mod==kharvox::VrLiveMod::Gunslinger?3:5;
             const bool grappleInline=list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor;
             const bool researchInline=list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch;
-            const int optionStep=researchInline?52:grappleInline?60:expInline?91:68;
-            const int optionHeight=researchInline?46:grappleInline?52:expInline?77:58;
+            const int optionStep=list[row].developer==kharvox::VrMenuDevOption::PunchTuning?58:researchInline?52:grappleInline?60:expInline?91:68;
+            const int optionHeight=list[row].developer==kharvox::VrMenuDevOption::PunchTuning?52:researchInline?46:grappleInline?52:expInline?77:58;
             for(int i=0;i<optionCount;++i)
                 if(pixelY>=optionY+i*optionStep
                     &&pixelY<optionY+optionHeight+i*optionStep)
@@ -1032,7 +1032,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                 return entry.developer==D::SpatialZoneLock?4:entry.developer==D::Experimental?3:
                     entry.developer==D::GuidedTesting?5:
                     entry.developer==D::NativeInteractionResearch?7:
-                    entry.developer==D::BodyAnchorResearch?5:1;
+                    entry.developer==D::PunchTuning?7:entry.developer==D::BodyAnchorResearch?5:1;
             };
             const auto before=m.selectedRow;
             const int previousOptions=n>0?optionCount(rows[m.selectedRow]):0;
@@ -1140,7 +1140,14 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
 )){
                 using D=kharvox::VrMenuDevOption;
                 const auto kind=rows[m.selectedRow].developer;
-                if(kind==D::SpatialZoneLock){
+                if(kind==D::PunchTuning){
+                    const int index=chosen-130;
+                    const float fraction=pointed==chosen&&std::isfinite(m.cursorX)?std::clamp((m.cursorX-556.f)/338.f,0.f,1.f):-1.f;
+                    kharvox::adjustPunchTuning(m.punchTuning,index,fraction);
+                    s.punchTuningHistory={};s.physicalPunchArmed={false,false};s.physicalPunchPulseUntil=0;
+                    m.message=index?"Punch tuning changed; close DEV to test.":m.punchTuning.mode==0?"Legacy melee restored.":m.punchTuning.mode==1?"Monitor: legacy melee unchanged.":"Experimental gesture controls melee.";
+                    log("[PUNCH-TUNE] mode="+std::to_string(m.punchTuning.mode)+" adjusted="+std::to_string(index));
+                }else if(kind==D::SpatialZoneLock){
                     if(chosen==130){
                         m.spatialZoneLock=!m.spatialZoneLock;
                         if(m.spatialZoneLock&&!m.spatialOffsetsInitialized){

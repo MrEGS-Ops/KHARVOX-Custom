@@ -917,7 +917,22 @@ void paintVrHandMenu() {
                 ?"OBJECT DISCOVERY MODE"
                 :opt==D::GrappleAnchor?"KICK & GRAB - EXPERIMENTAL"
                 :opt==D::GaussTwoHandFire?"PERSISTENT FIRE SETTING":"SESSION-ONLY DEVELOPER TOOL",muted);
-            if(opt==D::SpatialZoneLock){
+            if(opt==D::PunchTuning){
+                const auto& cfg=m.punchTuning;
+                const char* modes[]{"MODE: LEGACY (WORKING)","MODE: MONITOR (NO BLOCKING)","MODE: EXPERIMENTAL GESTURE"};
+                for(int k=0;k<7;++k){
+                    const int y=186+k*58;
+                    const bool hot=m.hovered==130+k||(m.navigation.usingStick&&m.navigation.actionIndex==k);
+                    fill(531,y,384,52,hot?RGB(52,83,99):RGB(39,49,63));
+                    if(k==0){write(548,y+13,modes[cfg.mode],cfg.mode==2?RGB(255,196,112):RGB(128,255,177));continue;}
+                    const auto& range=kharvox::punchTuneRanges[k-1];const float value=cfg.*range.value;
+                    write(548,y+3,std::string(range.label)+"  "+std::to_string(int(value)),white);
+                    fill(556,y+36,338,3,RGB(85,104,121));
+                    const int x=556+int((value-range.lo)/(range.hi-range.lo)*338.f);
+                    fill(x-4,y+29,8,16,RGB(55,209,214));
+                }
+                write(538,609,"Speed: normal Physical GK setting.",muted);
+            }else if(opt==D::SpatialZoneLock){
                 const std::array<std::string,4> labels{
                     m.spatialZoneLock?"SPATIAL LOCK: ON":"SPATIAL LOCK: OFF",
                     "LIMIT -5 DEG","LIMIT +5 DEG","RECENTER HEADING"};
@@ -985,7 +1000,7 @@ void paintVrHandMenu() {
                     write(538,552,"Live rings / heading map in gameplay.",muted);
                     write(538,580,"Temporary mode; original offsets retained.",muted);
                 }
-            }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch){
+            }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch&&opt!=D::PunchTuning){
                 fill(531,186,384,58,m.hovered==130
                     ?RGB(52,83,99):RGB(39,49,63));
                 write(548,204,opt==D::WeaponStability
@@ -1046,7 +1061,7 @@ void paintVrHandMenu() {
             }else if(opt==D::StatsReset){
                 write(538,305,"Separate resets for all three Stats.",muted);
                 write(538,348,"Each requires a second confirmation.",muted);
-            }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch){
+            }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch&&opt!=D::PunchTuning){
                 write(538,332,"Enabled tools only show in the matching",muted);
                 write(538,361,"calibration screen.",muted);
             }
