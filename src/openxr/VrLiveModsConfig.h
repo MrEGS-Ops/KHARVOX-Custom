@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -318,6 +319,9 @@ inline bool vrLiveWheelInside(VrLivePoint p,bool expanded,VrLivePoint shift){
 }
 // Gunslinger calibration previews use the same head-relative zone coordinates
 // as live detection. During a Grip drag only the temporary draft changes.
+inline constexpr bool vrLiveZoneSaveLeft(VrLiveCapture target) noexcept {
+    return target==VrLiveCapture::HipLeft||target==VrLiveCapture::WheelLeft;
+}
 inline constexpr bool vrLiveIsGunslingerCapture(VrLiveCapture target) noexcept {
     return target==VrLiveCapture::HipRight||target==VrLiveCapture::HipLeft
         ||target==VrLiveCapture::WheelRight||target==VrLiveCapture::WheelLeft;
@@ -334,6 +338,9 @@ inline VrLivePoint vrLiveZoneCenter(const VrLiveSettings& s,VrLiveCapture target
 struct VrSpatialZoneLock {
     bool valid{};
     float yaw{},sine{},cosine{1.f};
+    float adaptiveDwell{},adaptiveSpeed{},adaptiveNeutral{};
+    unsigned adaptiveRange{};
+    std::uint64_t adaptiveLastMs{};
 };
 inline float vrSpatialWrap(float a) noexcept {
     return std::remainder(a,360.f);
@@ -346,6 +353,28 @@ inline void vrSpatialUpdate(VrSpatialZoneLock& frame,float headYaw,float limit) 
     frame.yaw=vrSpatialWrap(frame.yaw+residual-std::clamp(residual,-limit,limit));
     const float radians=frame.yaw*.01745329251994329577f;
     frame.sine=std::sin(radians);frame.cosine=std::cos(radians);
+}
+// Provisional V8 comparison only. Do not change the rigid policy.
+inline void vrSpatialAdaptiveUpdate(VrSpatialZoneLock& f,float head,std::uint64_t now) noexcept {
+    if(!std::isfinite(head))return;
+    if(!f.valid){f={};f.valid=true;f.yaw=f.adaptiveNeutral=vrSpatialWrap(head);f.adaptiveLastMs=now;}
+    const float dt=now>=f.adaptiveLastMs?std::min(.05f,float(now-f.adaptiveLastMs)*.001f):0.f;
+    f.adaptiveLastMs=now;
+    const float delta=vrSpatialWrap(head-f.yaw),magnitude=std::abs(delta);
+    const bool returning=std::abs(vrSpatialWrap(head-f.adaptiveNeutral))<=10.f&&std::abs(vrSpatialWrap(f.adaptiveNeutral-f.yaw))>1.f;
+    const unsigned range=returning?3u:magnitude>85.f?2u:magnitude>70.f?1u:0u;
+    if(range!=f.adaptiveRange){f.adaptiveRange=range;f.adaptiveDwell=0.f;f.adaptiveSpeed=0.f;}
+    f.adaptiveDwell+=dt;
+    const bool bypass=magnitude>=90.f;
+    const float delay=range==1?2.5f:.15f;
+    const float target=returning?vrSpatialWrap(f.adaptiveNeutral-f.yaw):delta-std::clamp(delta,-75.f,75.f);
+    if(range&&(bypass||f.adaptiveDwell>=delay)){
+        const float initial=range==1?5.f:90.f,maximum=range==1?35.f:range==2?240.f:90.f;
+        f.adaptiveSpeed=std::min(maximum,std::max(initial,f.adaptiveSpeed)+maximum*dt);
+        f.yaw=vrSpatialWrap(f.yaw+std::clamp(target,-f.adaptiveSpeed*dt,f.adaptiveSpeed*dt));
+    }else f.adaptiveSpeed=0.f;
+    const float radians=f.yaw*.01745329251994329577f;
+    f.sine=std::sin(radians);f.cosine=std::cos(radians);
 }
 inline VrLivePoint vrSpatialToLocal(const VrSpatialZoneLock& f,VrLivePoint p) noexcept {
     return {f.cosine*p.x-f.sine*p.z,p.y,f.sine*p.x+f.cosine*p.z};

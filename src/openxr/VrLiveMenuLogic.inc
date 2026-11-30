@@ -14,6 +14,10 @@ std::vector<VrLiveMenuEntry> activeVrMenuEntries(){
     // the public menu. Reuse the same selection, laser and navigation system.
     if(s.vrHandMenu.page==kharvox::VrMenuPage::Dev){
         using D=kharvox::VrMenuDevOption;
+#if KHARVOX_EXPERIMENTAL_WORLD_GRAB
+        rows.push_back({"Kill Counter",VrLiveMod::Other,s.vrHandMenu.manualResearchGroup==17,D::KillCounterResearch});
+        rows.push_back({"Body / Weapon Anchor Tests",VrLiveMod::Other,s.vrHandMenu.manualResearchGroup==18,D::BodyAnchorResearch});
+#endif
         rows.push_back({"Weapon Stability",VrLiveMod::WeaponRecoil,
             kharvox::anyWeaponRecoilEnabled(s.recoilSettings),D::WeaponStability});
         rows.push_back({"Gauss 2-hand fire",VrLiveMod::Other,s.vrLiveSettings.gaussRequireTwoHandFire,D::GaussTwoHandFire});
@@ -35,8 +39,6 @@ std::vector<VrLiveMenuEntry> activeVrMenuEntries(){
         rows.push_back({"Kick & Grab",VrLiveMod::Other,
             s.vrHandMenu.objectGrappleActive()||s.vrHandMenu.objectMeleeActive(),D::GrappleAnchor});
         rows.push_back({"Native Interaction Research Suite",VrLiveMod::Other,s.vrHandMenu.nativeResearchActive(),D::NativeInteractionResearch});
-        rows.push_back({"Kill Counter",VrLiveMod::Other,s.vrHandMenu.manualResearchGroup==17,D::KillCounterResearch});
-        rows.push_back({"Body / Weapon Anchor Tests",VrLiveMod::Other,s.vrHandMenu.manualResearchGroup==18,D::BodyAnchorResearch});
 #endif
         rows.push_back({"Guided Instructions",VrLiveMod::Other,s.vrHandMenu.guidedTestingEnabled,D::GuidedTesting});
         return rows;
@@ -171,7 +173,7 @@ VrLiveModOverview vrDevOptionOverview(kharvox::VrMenuDevOption option){
             "Read-only comparison tests."}}};
         case D::GrappleAnchor:return {{{"Kick a movable prop, then hold Grip.","Fixed 2 metre reach; no automatic melee.","Discovery and laser enable automatically.","Surface contact remains estimated.","Other grab variants retired from DEV.","Native research remains separate."}}};
         case D::KillCounterResearch:return {{{"Read-only native kill-stat candidates.","Weapon, glory, chainsaw, barrel and multi-kills.","Check attribution, despawn and reload.","Candidate totals logged; not a production HUD.","NEXT records an observation, not a pass.","Close DEV to begin."}}};
-        case D::BodyAnchorResearch:return {{{"Compare head, body estimate and zone yaw.","Test shoulder/hip alignment and calibration.","Glances, body turns, crouch and recenter.","Both hands and temporary support anchors.","No new body tracking algorithm applied.","Close DEV to begin."}}};
+        case D::BodyAnchorResearch:return {{{"Live zone rings and heading diagram.","Guided movement or free-play stress test.","Compare A original / B rigid / C adaptive.","Torso is estimated, not physically tracked.","Temporary modes; original offsets retained.","Close DEV to begin."}}};
         case D::Experimental:return {{{
             "Enable read-only native object observation.",
             "Scan radius: 1-50 m (default 5 m).",
@@ -355,7 +357,7 @@ bool handleVrRecoilCalibrationAction(int action){
         +" - saved instantly. Close menu to test.";
     return true;
 }
-bool saveVrLiveSettings(bool physicalCalibration=false){
+bool saveVrLiveSettings(bool physicalCalibration=false,bool rightHand=true){
     const auto path=kharvox::runtimePathA("vr_live_mods_saved.cfg");
     if(!kharvox::vrLiveSave(path,s.vrLiveSettings)){
         s.vrHandMenu.message="Save failed: UserData/Settings/vr_live_mods_saved.cfg";
@@ -363,7 +365,7 @@ bool saveVrLiveSettings(bool physicalCalibration=false){
     }
     applyVrLiveModRuntimeState();
     if(physicalCalibration)
-        kharvox::queueCalibrationSaveCue(s.configSaveCues,true,true,GetTickCount64());
+        kharvox::queueCalibrationSaveCue(s.configSaveCues,rightHand,true,GetTickCount64());
     else kharvox::queueMenuSaveCue(s.configSaveCues,true,true,GetTickCount64());
     return true;
 }
@@ -380,7 +382,7 @@ void openVrLiveCapture(kharvox::VrLiveCapture capture){
     const bool crouch=capture==kharvox::VrLiveCapture::CrouchStanding
         ||capture==kharvox::VrLiveCapture::CrouchLowered;
     m.message=crouch?"Move your HEAD to target height, then RIGHT TRIGGER."
-        :"Hold the matching GRIP to drag the zone. Release to freeze; RIGHT TRIGGER saves.";
+        :std::string("Hold matching GRIP to move; release to freeze; ")+(kharvox::vrLiveZoneSaveLeft(capture)?"LEFT":"RIGHT")+" TRIGGER saves.";
     log("[VR-MODS] live calibration armed; fire remains blocked");
 }
 // A Grip drag updates ONLY the unsaved visual zone. Releasing Grip keeps the
@@ -496,7 +498,7 @@ void captureVrLivePosition(){
         s.vrLiveSettings=before;
         return;
     }
-    if(!saveVrLiveSettings(true)){
+    if(!saveVrLiveSettings(true,!kharvox::vrLiveZoneSaveLeft(capture))){
         s.vrLiveSettings=before;return;
     }
     if(capture==VrLiveCapture::HipLeft||capture==VrLiveCapture::WheelLeft){

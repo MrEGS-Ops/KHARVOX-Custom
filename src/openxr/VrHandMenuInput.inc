@@ -517,7 +517,7 @@ int vrMenuRayTarget(float&pixelX,float&pixelY,XrTime displayTime,bool left=false
             if(row<0||row>=static_cast<int>(list.size()))return -1;
             const int optionY=186;
             const int optionCount=list[row].developer
-                ==kharvox::VrMenuDevOption::KillCounterResearch||list[row].developer==kharvox::VrMenuDevOption::BodyAnchorResearch?1:list[row].developer==kharvox::VrMenuDevOption::SpatialZoneLock?4:list[row].developer==kharvox::VrMenuDevOption::GuidedTesting?5:list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch?7:list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor?1:expInline?3:list[row].mod==kharvox::VrLiveMod::Gunslinger?3:5;
+                ==kharvox::VrMenuDevOption::BodyAnchorResearch?5:list[row].developer==kharvox::VrMenuDevOption::KillCounterResearch?1:list[row].developer==kharvox::VrMenuDevOption::SpatialZoneLock?4:list[row].developer==kharvox::VrMenuDevOption::GuidedTesting?5:list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch?7:list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor?1:expInline?3:list[row].mod==kharvox::VrLiveMod::Gunslinger?3:5;
             const bool grappleInline=list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor;
             const bool researchInline=list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch;
             const int optionStep=researchInline?52:grappleInline?60:expInline?91:68;
@@ -788,7 +788,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                 ||m.liveCapture==kharvox::VrLiveCapture::CrouchLowered;
             if(crouch&&m.crouchAwaitRelease){
                 if(!rightTrigger&&!menuA)m.crouchAwaitRelease=false;
-            }else if(triggerEdge||(crouch&&aEdge))captureVrLivePosition();
+            }else if((kharvox::vrLiveZoneSaveLeft(m.liveCapture)?leftTriggerEdge:triggerEdge)||(crouch&&aEdge))captureVrLivePosition();
         }else if(m.weaponCalibrationStage&&([&]{
             vrMenuRayTarget(m.cursorX,m.cursorY,displayTime);
             const auto kind=KharvoxWeaponCurrentKind();
@@ -1032,7 +1032,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                 return entry.developer==D::SpatialZoneLock?4:entry.developer==D::Experimental?3:
                     entry.developer==D::GuidedTesting?5:
                     entry.developer==D::NativeInteractionResearch?7:
-                    entry.developer==D::GrappleAnchor?1:1;
+                    entry.developer==D::BodyAnchorResearch?5:1;
             };
             const auto before=m.selectedRow;
             const int previousOptions=n>0?optionCount(rows[m.selectedRow]):0;
@@ -1177,13 +1177,29 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                     if(chosen==130){m.guidedTestingEnabled=!m.guidedTestingEnabled;m.message=m.guidedTestingEnabled?"Guided Testing ON":"Guided Testing OFF";}
                     else{m.guidedCommand=static_cast<unsigned>(chosen-130);m.message="Guide command queued; resume gameplay.";}
                     log("[GUIDED-TEST] menu "+m.message);
-                }else if((kind==D::KillCounterResearch||kind==D::BodyAnchorResearch)&&chosen==130){
-                    const unsigned group=kind==D::KillCounterResearch?17u:18u;
-                    m.manualResearchGroup=m.manualResearchGroup==group?0u:group;
-                    m.guidedTestingEnabled=true;
-                    m.guidedCommand=0;
-                    m.message=m.manualResearchGroup?"Investigator armed. Close DEV to begin.":"Investigator stopped.";
-                    log("[GUIDED-TEST] manual group="+std::to_string(m.manualResearchGroup));
+                }else if(kind==D::KillCounterResearch&&chosen==130){
+                    if(m.manualResearchGroup==18)guidedRestoreAnchor();
+                    m.manualResearchGroup=m.manualResearchGroup==17?0u:17u;
+                    m.guidedTestingEnabled=true;m.guidedCommand=0;guidedRun={};
+                    m.message=m.manualResearchGroup?"Kill investigator armed. Close DEV.":"Investigator stopped.";
+                }else if(kind==D::BodyAnchorResearch&&chosen<=134){
+                    if(chosen>=132){
+                        m.anchorResearchMode=unsigned(chosen-132);
+                        if(m.manualResearchGroup==18){guidedSetAnchorMode();guidedRun={};}
+                        m.message="Comparison mode selected; close DEV to test.";
+                    }else{
+                        const bool freePlay=chosen==131;
+                        if(m.manualResearchGroup==18&&m.anchorFreePlay==freePlay){
+                            guidedRestoreAnchor();m.manualResearchGroup=0;
+                            m.message="Anchor investigator stopped.";
+                        }else{
+                            if(m.manualResearchGroup==18)guidedRestoreAnchor();
+                            m.anchorFreePlay=freePlay;m.manualResearchGroup=18;
+                            guidedSetAnchorMode();m.guidedTestingEnabled=true;m.guidedCommand=0;
+                            guidedRun={};m.message=freePlay?"Free play armed; close DEV.":"Guided anchor tests armed; close DEV.";
+                        }
+                    }
+                    log("[GUIDED-TEST] manual group="+std::to_string(m.manualResearchGroup)+" anchor_mode="+std::to_string(m.anchorResearchMode));
                 }else if(kind==D::GrappleAnchor&&chosen==130){
                     m.dynamicSurfaceOffset=!m.dynamicSurfaceOffset;
                     m.grappleAnchor.enabled=false;

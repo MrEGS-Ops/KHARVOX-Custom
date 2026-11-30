@@ -9,6 +9,15 @@
 #include <cassert>
 int main(){
     using namespace kharvox;
+    assert(vrLiveZoneSaveLeft(VrLiveCapture::HipLeft));
+    assert(vrLiveZoneSaveLeft(VrLiveCapture::WheelLeft));
+    assert(!vrLiveZoneSaveLeft(VrLiveCapture::HipRight));
+    assert(!vrLiveZoneSaveLeft(VrLiveCapture::WheelRight));
+    assert(!vrLiveZoneSaveLeft(VrLiveCapture::CrouchStanding));
+    VrSpatialZoneLock adaptiveTest{};
+    vrSpatialAdaptiveUpdate(adaptiveTest,0.f,1);
+    for(std::uint64_t ms=21;ms<1001;ms+=20)vrSpatialAdaptiveUpdate(adaptiveTest,60.f,ms);
+    assert(std::abs(adaptiveTest.yaw)<.01f);
     // The retired activation variants cannot enable gameplay grabbing.
     VrHandMenuState grabDev{};
     grabDev.grappleAnchor.enabled=true;grabDev.pistolGrappleEnabled=true;grabDev.objectMeleeActivation=true;

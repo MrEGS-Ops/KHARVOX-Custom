@@ -541,7 +541,7 @@ struct VrHandMenuState {
     bool recordSortDeaths{}; // TIME or DEATHS ranking; no duplicate counters
     int pendingStatsReset{-1}; // second press required for destructive reset
     VrLiveCapture liveCapture{VrLiveCapture::None};
-    VrLivePoint gunslingerZoneDraft{}; // temporary position; only RT commits
+    VrLivePoint gunslingerZoneDraft{}; // temporary position; matching physical trigger commits
     bool gunslingerZoneDraftValid{};
     bool gunslingerZoneMoving{}; // true only while matching Grip held
     VrZonePreviewCue gunslingerZonePreviewCue{};
@@ -594,6 +594,12 @@ struct VrHandMenuState {
     bool nativeResearchTestPage{};
     bool guidedTestingEnabled{true};
     unsigned manualResearchGroup{}; // 17 kill stats, 18 body/weapon anchor; session only
+    unsigned anchorCalibrationEvents{},anchorHipEvents{},anchorWheelEvents{};
+    bool anchorFreePlay{},anchorComparisonActive{},anchorPriorSpatial{},anchorPriorOffsetsInitialized{};
+    unsigned anchorResearchMode{1};
+    VrLiveSettings anchorPriorOffsets{};
+    VrSpatialZoneLock anchorPriorFrame{};
+    float anchorPriorLimit{75.f};
     unsigned guidedCommand{}; // 2 skip, 3 next, 5 end investigation
     bool nativeResearchActive() const noexcept {return (activeResearchMask|activeResearchTestMask)!=0;}
     bool activationInvestigator{}; // session-only passive native wake investigation

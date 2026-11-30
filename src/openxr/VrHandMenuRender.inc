@@ -969,11 +969,22 @@ void paintVrHandMenu() {
             }else if(opt==D::KillCounterResearch||opt==D::BodyAnchorResearch){
                 const unsigned group=opt==D::KillCounterResearch?17u:18u;
                 const bool active=m.manualResearchGroup==group;
-                fill(531,186,384,58,m.hovered==130?RGB(52,83,99):RGB(39,49,63));
-                write(548,204,active?"STOP INVESTIGATOR":"START INVESTIGATOR",white);
-                write(538,288,"Close DEV to run the guided steps.",muted);
-                write(538,326,"Read-only samples; no automatic pass.",muted);
-                write(538,364,"NEXT records; SKIP leaves untested.",muted);
+                if(group==17){
+                    fill(531,186,384,58,m.hovered==130?RGB(52,83,99):RGB(39,49,63));
+                    write(548,204,active?"STOP INVESTIGATOR":"START INVESTIGATOR",white);
+                    write(538,288,"Wait for baseline; then perform action.",muted);
+                    write(538,326,"Live candidate changes, not a pass.",muted);
+                }else{
+                    const char* labels[]{active&&!m.anchorFreePlay?"STOP GUIDED":"START GUIDED",active&&m.anchorFreePlay?"STOP FREE PLAY":"START FREE PLAY","A - ORIGINAL","B - RIGID SPATIAL","C - ADAPTIVE V8"};
+                    for(int i=0;i<5;++i){
+                        const int top=186+i*68;
+                        const bool hot=m.hovered==130+i||(m.navigation.usingStick&&m.navigation.actionIndex==i);
+                        fill(531,top,384,58,hot?RGB(52,83,99):RGB(39,49,63));
+                        write(548,top+12,labels[i],i>=2&&unsigned(i-2)==m.anchorResearchMode?RGB(128,255,177):white);
+                    }
+                    write(538,552,"Live rings / heading map in gameplay.",muted);
+                    write(538,580,"Temporary mode; original offsets retained.",muted);
+                }
             }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch){
                 fill(531,186,384,58,m.hovered==130
                     ?RGB(52,83,99):RGB(39,49,63));
@@ -1223,13 +1234,15 @@ void paintVrHandMenu() {
         wrap(guideX+14,guideY+5,guideW-28,38,std::string(plan.title)+" / "+phase+queue+"  "+std::to_string(std::min(g.step+1,plan.count))+"/"+std::to_string(plan.count),RGB(84,233,214));
         const std::string& previous=g.previous;
         if(!previous.empty())wrap(guideX+14,guideY+46,guideW-28,46,previous,
-            previous.find("SKIP")==0?RGB(255,204,128):RGB(128,255,177));
+            g.id>=17?(g.observed?RGB(128,255,177):g.baselineReady?RGB(84,233,214):RGB(255,204,128)):previous.find("SKIP")==0?RGB(255,204,128):RGB(128,255,177));
         const std::string next=g.completeAt?"Module finished; see log for evidence":plan.steps[g.step].text;
-        wrap(guideX+14,guideY+100,guideW-28,72,next,g.completeAt?RGB(128,255,177):white);
+        wrap(guideX+14,guideY+96,guideW-28,g.id==17?48:72,next,g.completeAt?RGB(128,255,177):white);
+        if(g.id==17&&!g.detail.empty())write(guideX+14,guideY+149,g.detail,RGB(84,233,214));
         fill(guideX+12,guideY+176,guideW-24,3,RGB(58,70,79));
         fill(guideX+12,guideY+176,static_cast<int>((guideW-24)*g.step/plan.count),3,RGB(55,209,214));
         if(guidedResponseVisible()){
-            const char* names[]{g.id>=17?"RECORD / NEXT":"NEXT","SKIP","END INVESTIGATION"};
+            const bool freePlay=g.id==18&&m.anchorFreePlay;
+            const char* names[]{freePlay?"MARK ISSUE":g.id>=17?"RECORD / NEXT":"NEXT",freePlay?"FINISH":"SKIP","END INVESTIGATION"};
             for(int j=0;j<3;++j){
                 const int bx=guideX+12+j*guideButtonStep;
                 fill(bx,guideY+guideButtonY,guideButtonW,guideButtonH,guidedHover==j?RGB(45,101,112):RGB(35,43,52));
@@ -1238,6 +1251,32 @@ void paintVrHandMenu() {
             if(guidedHover>=0)
                 fill(static_cast<int>(guidedCursorX)-3,static_cast<int>(guidedCursorY)-3,6,6,RGB(97,255,234));
         }
+    }
+    if(guideView&&guidedRun.id==18&&!guidedRun.completeAt){
+        const auto& g=guidedRun;const int x=guideX,y=guideY+guideH+6,w=470,h=188;
+        fill(x,y,w,h,RGB(12,17,22));SelectObject(dc,smallFont);
+        const int cx=x+88,cy=y+100;
+        const auto ray=[&](float a,int length,COLORREF color){
+            const float r=kharvox::vrSpatialWrap(a-g.bodyHead)*.01745329252f;
+            const int ex=cx-int(std::sin(r)*length),ey=cy-int(std::cos(r)*length);
+            HPEN p=CreatePen(PS_SOLID,3,color);auto old=SelectObject(dc,p);
+            MoveToEx(dc,cx,cy,nullptr);LineTo(dc,ex,ey);SelectObject(dc,old);DeleteObject(p);
+        };
+        const auto dots=[&](float a,COLORREF color,int radius){
+            const float r=kharvox::vrSpatialWrap(a-g.bodyHead)*.01745329252f;
+            for(int side:{-1,1}){
+                const int px=cx+int(side*std::cos(r)*radius),py=cy-int(side*std::sin(r)*radius);
+                fill(px-4,py-4,9,9,color);
+            }
+        };
+        ray(g.bodyTarget,65,RGB(255,170,60));ray(g.bodyZone,51,RGB(55,209,214));ray(g.bodyHead,76,white);
+        dots(g.bodyTarget,RGB(128,255,177),48);dots(g.bodyZone,RGB(55,209,214),40);
+        write(x+172,y+8,"HEAD / EST. BODY / ZONE",white);
+        write(x+172,y+36,"Yaw "+std::to_string(int(g.bodyHead))+" / "+std::to_string(int(g.bodyTarget))+" / "+std::to_string(int(g.bodyZone)),RGB(84,233,214));
+        write(x+172,y+64,"Error "+std::to_string(int(g.bodyError))+" deg",white);
+        write(x+172,y+92,"Speed "+std::to_string(int(g.bodySpeed))+" deg/s",white);
+        write(x+172,y+120,"Peak "+std::to_string(int(g.bodyMaxSpeed))+" deg/s",white);
+        write(x+172,y+148,g.bodyDelayMs<0.f?"Delay: waiting":("Motion lag "+std::to_string(int(g.bodyDelayMs))+" ms"),RGB(255,204,128));
     }
     if(calibrationGuide&&weaponGuide){
         const int top=kharvox::calibrationGuideTop;
@@ -1304,7 +1343,7 @@ void paintVrHandMenu() {
             :"Move support hand into desired grip position";
         calibrationText(guideX+14,top+48,guideW-28,50,instruction);
         SelectObject(dc,regular);
-        calibrationText(guideX+14,top+104,guideW-28,50,object?"RT: SAVE   B: CANCEL / DROP   GRIP + OFFHAND TRIGGER: RESET":m.weaponCalibrationStage==3?(m.calibrationStartedLeft?"RT: CONTINUE   LT / B: FINISH":"LT: CONTINUE   RT / B: FINISH"):!zone&&!crouch&&!m.rightHand?"LT: SAVE / NEXT    B: CANCEL CURRENT STAGE":"RT: SAVE / NEXT    B: CANCEL CURRENT STAGE");
+        calibrationText(guideX+14,top+104,guideW-28,50,object?"RT: SAVE   B: CANCEL / DROP   GRIP + OFFHAND TRIGGER: RESET":m.weaponCalibrationStage==3?(m.calibrationStartedLeft?"RT: CONTINUE   LT / B: FINISH":"LT: CONTINUE   RT / B: FINISH"):(zone?!rightZone:!crouch&&!m.rightHand)?"LT: SAVE / NEXT    B: CANCEL CURRENT STAGE":"RT: SAVE / NEXT    B: CANCEL CURRENT STAGE");
     }
     // Render the same right-controller pointer on BOTH the main mods page
     // and weapon calibration page. Hit testing already supports both.
@@ -1367,6 +1406,7 @@ void paintVrHandMenu() {
                 ?([&](){
                     if(gunslingerView&&x>=helperX&&x<helperX+helperW&&y>=helperY&&y<helperY+helperH)return 205;
                     if(guideView&&x>=guideX&&x<guideX+guideW&&y>=guideY&&y<guideY+guideH)return 205;
+                    if(guideView&&guidedRun.id==18&&!guidedRun.completeAt&&x>=guideX&&x<guideX+470&&y>=guideY+guideH+6&&y<guideY+guideH+194)return 205;
                     if(!statsLiveView)return 0;
                     for(int i=0;i<kharvox::kVrStatsItemCount;++i)if(statsVisible[i]||(editingHud&&m.hudDrag==i)){
                         const int width=kharvox::campaignStatsPanelWidth(i);
