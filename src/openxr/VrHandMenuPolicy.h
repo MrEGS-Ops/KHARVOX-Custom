@@ -4,7 +4,6 @@
 #include "VrRadialGeometry.h"
 #include "ObjectDiscoverySettingsPolicy.h"
 #include "GrappleAnchorPolicy.h"
-#include "PhysicalPunchPolicy.h"
 #include <array>
 #include <string>
 #include <vector>
@@ -114,7 +113,7 @@ inline constexpr bool vrMenuGameplayTurnAllowed(VrHandMenuMode mode,VrMenuPage p
 }
 enum class VrMenuDevOption {
     None,Folder,WeaponStability,WeaponAlignment,HandFocus,
-    ControllerMonitor,Experimental,GrappleAnchor,StatsReset,LevelRecordsReset,NativeInteractionResearch,GuidedTesting,GaussTwoHandFire,SpatialZoneLock,KillCounterResearch,BodyAnchorResearch,PunchTuning
+    ControllerMonitor,Experimental,GrappleAnchor,StatsReset,LevelRecordsReset,NativeInteractionResearch,GuidedTesting,GaussTwoHandFire,SpatialZoneLock,KillCounterResearch,BodyAnchorResearch
 };
 // Only show DEV graphics in their intended capture screens. This is a
 // display policy, not an input remap and never changes saved calibration.
@@ -579,7 +578,6 @@ struct VrHandMenuState {
     VrMenuHoldShortcut shortcut{};
     VrMenuNavigation navigation{};
     bool devWeaponAlignment{},devControllerInputs{};
-    kharvox::PunchGestureTuning punchTuning{};
     bool spatialZoneLock{},spatialOffsetsInitialized{};
     float spatialCompensationLimit{75.f};
     VrSpatialZoneLock spatialFrame{};
