@@ -36,7 +36,7 @@ inline constexpr std::array<CampaignMission,13> kCampaignMissions{{
 }};
 inline constexpr std::size_t kLevelRecordsMax=64;
 inline constexpr std::size_t kLevelRankLimit=5;
-inline constexpr std::size_t kLevelStoredRunsPerMission=kLevelRankLimit*2;
+inline constexpr std::size_t kLevelStoredRunsPerMission=kLevelRankLimit*3;
 inline constexpr std::uint64_t kLevelRecordMaxMs=100000000000ULL;
 inline constexpr std::uint32_t kLevelDeathsUnknown=std::numeric_limits<std::uint32_t>::max();
 inline bool levelRecordKeyValid(std::string_view key) noexcept {
@@ -62,14 +62,17 @@ inline std::string levelRecordDateText(std::uint32_t ymd) {
       <<std::setw(2)<<(ymd/100)%100<<'/'<<std::setw(4)<<ymd/10000;
     return o.str();
 }
+inline constexpr std::uint32_t kLevelKillsUnknown=std::numeric_limits<std::uint32_t>::max();
 struct LevelRun {
     std::uint64_t timeMs{};
     std::uint32_t deaths{kLevelDeathsUnknown};
     std::uint32_t dateYmd{}; // local YYYYMMDD; 0=unknown migrated record
+    std::uint32_t kills{kLevelKillsUnknown};
 };
 inline bool levelRunValid(const LevelRun& run) noexcept {
     return run.timeMs>0&&run.timeMs<=kLevelRecordMaxMs
         &&(run.deaths<=1000000000u||run.deaths==kLevelDeathsUnknown)
+        &&(run.kills<=1000000000u||run.kills==kLevelKillsUnknown)
         &&levelRecordDateValid(run.dateYmd);
 }
 inline bool levelRunLess(const LevelRun& a,const LevelRun& b,bool deathsFirst) noexcept {
@@ -92,6 +95,19 @@ inline std::vector<LevelRun> levelRankedRuns(const LevelRecords& records,
         [byDeaths](const LevelRun&a,const LevelRun&b){return levelRunLess(a,b,byDeaths);});
     if(ranked.size()>kLevelRankLimit)ranked.resize(kLevelRankLimit);
     return ranked;
+}
+inline bool levelKillRunLess(const LevelRun& a,const LevelRun& b){
+    if(a.kills==kLevelKillsUnknown)return false;
+    if(b.kills==kLevelKillsUnknown)return true;
+    if(a.kills!=b.kills)return a.kills>b.kills;
+    return levelRunLess(a,b,false);
+}
+inline std::vector<LevelRun> levelRankedKillRuns(const LevelRecords& records,const std::string& key){
+    const auto it=records.runs.find(key);if(it==records.runs.end())return {};
+    auto ranked=it->second;
+    ranked.erase(std::remove_if(ranked.begin(),ranked.end(),[](const LevelRun& r){return r.kills==kLevelKillsUnknown;}),ranked.end());
+    std::stable_sort(ranked.begin(),ranked.end(),levelKillRunLess);
+    if(ranked.size()>kLevelRankLimit)ranked.resize(kLevelRankLimit);return ranked;
 }
 // Return the complete fastest run so the HUD's red deaths number always
 // belongs to the exact time displayed, not to the fewest-deaths ranking.
@@ -133,6 +149,8 @@ inline bool levelRecordsAddRun(LevelRecords& records,const std::string& key,
         for(std::size_t i=0;i<std::min(kLevelRankLimit,ordered.size());++i)
             keep[ordered[i]]=true;
     }
+    std::stable_sort(ordered.begin(),ordered.end(),[&](std::size_t a,std::size_t b){return levelKillRunLess(entries[a],entries[b]);});
+    for(std::size_t j=0;j<std::min(kLevelRankLimit,ordered.size());++j)if(entries[ordered[j]].kills!=kLevelKillsUnknown)keep[ordered[j]]=true;
     const bool retained=keep[newEntry];
     std::vector<LevelRun> bounded;bounded.reserve(kLevelStoredRunsPerMission);
     for(std::size_t i=0;i<entries.size();++i)
@@ -147,7 +165,8 @@ struct LevelProgress {
     bool armed{}; // only explicit double confirmation can arm a record run
     bool completed{};
     bool awaitingNextLevel{};
-    bool bestUpdated{};
+    bool bestUpdated{},killsBestUpdated{},deathsBestUpdated{};
+    std::uint32_t completedKills{kLevelKillsUnknown},completedDeaths{kLevelDeathsUnknown};
     std::uint64_t previousBestMs{};
     std::uint64_t bestImprovementMs{};
     std::uint64_t completedTimeMs{};
@@ -292,7 +311,7 @@ inline void levelProgressDeath(LevelProgress& progress) noexcept {
         ++progress.deaths;
 }
 inline bool levelProgressComplete(LevelProgress& progress,
-    LevelRecords& records,std::uint64_t /*nowMs*/,std::uint32_t localDateYmd=0) {
+    LevelRecords& records,std::uint64_t /*nowMs*/,std::uint32_t localDateYmd=0,std::uint32_t kills=kLevelKillsUnknown) {
     if(!progress.armed||progress.completed)return false;
     progress.armed=false; // disarm IMMEDIATELY at end of level
     progress.completed=true;
@@ -308,8 +327,13 @@ inline bool levelProgressComplete(LevelProgress& progress,
     progress.previousBestMs=priorBest;
     const auto deaths=static_cast<std::uint32_t>(
         std::min<std::uint64_t>(progress.deaths,1000000000ULL));
+    const auto killRanks=levelRankedKillRuns(records,progress.verifiedMapKey);
+    const auto deathRanks=levelRankedRuns(records,progress.verifiedMapKey,true);
+    progress.completedKills=kills;progress.completedDeaths=deaths;
     const bool kept=levelRecordsAddRun(records,progress.verifiedMapKey,
-        LevelRun{progress.completedTimeMs,deaths,localDateYmd});
+        LevelRun{progress.completedTimeMs,deaths,localDateYmd,kills});
+    progress.killsBestUpdated=kept&&kills!=kLevelKillsUnknown&&(killRanks.empty()||kills>killRanks.front().kills);
+    progress.deathsBestUpdated=kept&&(deathRanks.empty()||deaths<deathRanks.front().deaths);
     if(kept&&(!priorBest||progress.completedTimeMs<priorBest)){
         progress.bestUpdated=true;
         if(priorBest)progress.bestImprovementMs=priorBest-progress.completedTimeMs;
@@ -336,7 +360,7 @@ inline bool levelRecordsLoad(const std::string& path,LevelRecords& out) {
     std::ifstream f(path);
     if(!f)return false;
     std::string tag;unsigned version{};
-    if(!(f>>tag>>version)||tag!="schema"||(version!=1&&version!=2))
+    if(!(f>>tag>>version)||tag!="schema"||(version!=1&&version!=2&&version!=3))
         return false;
     std::string rest;std::getline(f,rest);
     if(rest.find_first_not_of(" \t\r")!=std::string::npos)return false;
@@ -355,8 +379,10 @@ inline bool levelRecordsLoad(const std::string& path,LevelRecords& out) {
             // Never pretend unknown historical deaths were zero.
         }else{
             std::uint64_t deaths{};std::uint32_t date{};
-            if(kind!="run"||!(row>>deaths>>date)||(row>>extra)
+            if(kind!="run"||!(row>>deaths>>date)
                 ||deaths>std::numeric_limits<std::uint32_t>::max())return false;
+            if(version==3){std::uint64_t kills{};if(!(row>>kills)||kills>kLevelKillsUnknown)return false;run.kills=static_cast<std::uint32_t>(kills);}
+            if(row>>extra)return false;
             run.deaths=static_cast<std::uint32_t>(deaths);
             run.dateYmd=date;
         }
@@ -380,14 +406,14 @@ inline bool levelRecordsSave(const std::string& path,
     {
         std::ofstream out(tmp,std::ios::trunc);
         if(!out)return false;
-        out<<"schema 2\n";
+        out<<"schema 3\n";
         for(const auto& [key,runs]:records.runs){
             if(!levelRecordKeyValid(key)||runs.empty()
                 ||runs.size()>kLevelStoredRunsPerMission)return false;
             for(const auto& entry:runs){
                 if(!levelRunValid(entry))return false;
                 out<<"run "<<key<<' '<<entry.timeMs<<' '<<entry.deaths
-                   <<' '<<entry.dateYmd<<'\n';
+                   <<' '<<entry.dateYmd<<' '<<entry.kills<<'\n';
             }
         }
         out.flush();

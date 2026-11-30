@@ -3514,7 +3514,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
         const auto date=std::uint32_t(local.wYear)*10000u
             +std::uint32_t(local.wMonth)*100u+std::uint32_t(local.wDay);
         const bool ranked=kharvox::levelProgressComplete(
-            progress,s.levelRecords,now,date);
+            progress,s.levelRecords,now,date,kharvox::kLevelKillsUnknown); // Native attribution pending validation.
         // Publish once on the completion edge. Never refresh this timestamp
         // while a completed record remains in memory or the menu stays open.
         s.levelResultNoticeStartedAtMs.store(

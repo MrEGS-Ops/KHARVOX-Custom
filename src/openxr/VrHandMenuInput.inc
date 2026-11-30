@@ -959,10 +959,8 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                 m.pendingStatsReset=-1;
                 m.confirmDeathResetUntilMs=0;
             }else if(!dev&&chosen==131){
-                m.recordSortDeaths=!m.recordSortDeaths;
-                m.message=m.recordSortDeaths
-                    ?"Top five runs ranked by fewest deaths."
-                    :"Top five runs ranked by fastest time.";
+                m.recordSort=(m.recordSort+1)%3;
+                m.message=m.recordSort==2?"Top five runs ranked by most kills.":m.recordSort==1?"Top five runs ranked by fewest deaths.":"Top five runs ranked by fastest time.";
             }else if(chosen==130){
                 if(dev)handleVrLevelRecordReset(130);
                 else handleVrLevelRecordTrack(m.recordSelected);

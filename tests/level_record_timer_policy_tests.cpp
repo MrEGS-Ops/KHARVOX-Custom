@@ -197,5 +197,9 @@ int main(){
     assert(legacyBest&&legacyBest->timeMs==1800000
         &&legacyBest->deaths==kLevelDeathsUnknown);
     assert(levelFastestRunFor(pairedResults,"campaign/09")==nullptr);
+    LevelRecords killRecords{};
+    for(unsigned j=0;j<12;++j)levelRecordsAddRun(killRecords,"campaign/01",LevelRun{100+j,j,0,j*2});
+    const auto kr=levelRankedKillRuns(killRecords,"campaign/01");assert(kr.size()==5&&kr.front().kills==22&&kr.back().kills==14);
+    assert(levelRankedKillRuns(records,"campaign/01").empty());
     return 0;
 }

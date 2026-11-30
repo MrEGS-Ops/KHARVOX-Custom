@@ -539,7 +539,7 @@ struct VrHandMenuState {
     int statsScroll{}; // same 10-row left-list viewport as main Mod Menu
     int recordSelected{},recordsScroll{};
     int hudRecordSelected{-1}; // manually viewed PB; -1 means no mission chosen
-    bool recordSortDeaths{}; // TIME or DEATHS ranking; no duplicate counters
+    int recordSort{}; // 0 TIME, 1 DEATHS, 2 KILLS
     int pendingStatsReset{-1}; // second press required for destructive reset
     VrLiveCapture liveCapture{VrLiveCapture::None};
     VrLivePoint gunslingerZoneDraft{}; // temporary position; matching physical trigger commits

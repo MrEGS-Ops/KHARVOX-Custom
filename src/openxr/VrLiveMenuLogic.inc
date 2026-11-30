@@ -616,7 +616,7 @@ bool handleVrLevelRecordReset(int action) {
         return true;
     }
     menu.message=all?"All mission records reset.":"Selected mission records reset.";
-    s.levelProgress.bestUpdated=false;
+    s.levelProgress.bestUpdated=s.levelProgress.killsBestUpdated=s.levelProgress.deathsBestUpdated=false;
     return true;
 }
 // Hidden DEV panel exposes one guarded reset per persistent stat.

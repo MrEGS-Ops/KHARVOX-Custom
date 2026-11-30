@@ -725,7 +725,7 @@ void paintVrHandMenu() {
                 confirming?RGB(255,175,175):white);
             write(538,294,all?"Deletes ALL saved mission results."
                 :"Only the selected mission is affected.",muted);
-            write(538,339,"Removes both time and deaths rankings.",muted);
+            write(538,339,"Removes all three record rankings.",muted);
             write(538,383,"Live stats & HUD settings stay unchanged.",muted);
             write(538,437,"Press twice within 6 seconds.",RGB(84,233,214));
         }else{
@@ -736,17 +736,17 @@ void paintVrHandMenu() {
             const bool confirming=recording
                 ?kharvox::vrLevelStopPending(m,GetTickCount64())
                 :kharvox::vrLevelStartPending(m,chosen,GetTickCount64());
-            const auto ranked=kharvox::levelRankedRuns(
-                s.levelRecords,mission.key,m.recordSortDeaths);
+            const auto ranked=m.recordSort==2?kharvox::levelRankedKillRuns(s.levelRecords,mission.key):kharvox::levelRankedRuns(s.levelRecords,mission.key,m.recordSort==1);
             write(538,152,mission.title,white);
             fill(531,190,384,47,m.hovered==131
                 ||(m.navigation.settingsColumn&&m.navigation.actionIndex==0)
                 ?RGB(44,76,88):RGB(32,53,65));
-            write(549,203,m.recordSortDeaths?"SORT: FEWEST DEATHS  < >"
+            write(549,203,m.recordSort==2?"SORT: MOST KILLS  < >":m.recordSort==1?"SORT: FEWEST DEATHS  < >"
                 :"SORT: FASTEST TIME  < >",RGB(84,233,214));
             write(542,270,"#   TIME",muted);
-            write(701,270,"DEATHS",muted);
-            write(777,270,"DATE",muted);
+            write(669,270,"DEATHS",muted);
+            write(746,270,"KILLS",muted);
+            write(812,270,"DATE",muted);
             if(ranked.empty())
                 write(540,339,"No completed runs recorded.",muted);
             for(std::size_t i=0;i<ranked.size();++i){
@@ -755,9 +755,10 @@ void paintVrHandMenu() {
                 fill(532,y-5,383,39,i==0?RGB(48,45,33):RGB(25,33,43));
                 write(541,y,std::to_string(i+1),i==0?RGB(255,207,66):muted);
                 write(570,y,kharvox::campaignRunTimeText(run.timeMs),white);
-                write(714,y,run.deaths==kharvox::kLevelDeathsUnknown
+                write(679,y,run.deaths==kharvox::kLevelDeathsUnknown
                     ?std::string("--"):std::to_string(run.deaths),white);
-                write(790,y,kharvox::levelRecordDateText(run.dateYmd),muted);
+                write(746,y,run.kills==kharvox::kLevelKillsUnknown?std::string("--"):std::to_string(run.kills),white);
+                write(812,y,kharvox::levelRecordDateText(run.dateYmd),muted);
             }
             fill(531,565,384,53,m.hovered==130
                 ||(m.navigation.settingsColumn&&m.navigation.actionIndex==1)
