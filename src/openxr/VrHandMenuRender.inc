@@ -538,8 +538,11 @@ void paintVrHandMenu() {
             SelectObject(dc,smallFont);
         }
         if(startNotice){
-            const auto accent=statAccent(7);
-            drawStatPlate(startX,startY,startW,startH,7,statBackground(0.f),accent,false,RGB(0,0,0));
+            // Countdown uses the timer's cyan measurement marks; GO switches
+            // to the gold action chevrons shared with the kills HUD.
+            const int bannerStyle=countdownView?4:7;
+            const auto accent=statAccent(bannerStyle);
+            drawStatPlate(startX,startY,startW,startH,bannerStyle,statBackground(0.f),accent,false,RGB(0,0,0));
             SelectObject(dc,title);
             write(startX+24,startY+5,countdownView?std::to_string(countdown):"GO!",accent);
             SelectObject(dc,smallFont);
