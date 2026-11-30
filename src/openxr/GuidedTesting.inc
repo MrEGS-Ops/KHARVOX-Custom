@@ -5,9 +5,9 @@ struct GuidedPlan {const char* title;std::array<GuidedStep,12> steps;unsigned co
 enum GuidedEvent:unsigned {GuideScan,GuideMotion,GuideGrip,GuideHold,GuideRelease,GuideCollect,GuideMelee,GuideHorizontal,GuideVertical,GuideManual};
 GuidedPlan guidedPlan(unsigned id){
     using S=GuidedStep;
-    if(id==17)return {"KILL COUNTER",{{S{"Baseline: wait without killing anything; check candidate values",GuideManual},S{"Kill one demon with a normal weapon",GuideManual},S{"Kill one demon with a headshot; then another weapon / species",GuideManual},S{"Perform one Glory Kill",GuideManual},S{"Perform one chainsaw kill",GuideManual},S{"Kill one demon using an explosive barrel",GuideManual},S{"Kill multiple demons in one attack; note how many",GuideManual},S{"Observe infighting or an environmental death without player damage",GuideManual},S{"Leave an enemy alive and cross a despawn / encounter boundary if possible",GuideManual},S{"Die or reload a checkpoint; observe reset / rollback without a new kill",GuideManual},S{"Re-kill a demon after reload; then restart or change level",GuideManual}}},11};
+    if(id==17)return {"KILL COUNTER / REMAINING CHECKS",{{S{"Allow infighting or environmental death with NO player damage. Record even if count stays unchanged.",GuideManual},S{"Leave a living enemy behind; cross a despawn boundary WITHOUT reloading or killing.",GuideManual},S{"Die or reload a checkpoint. Do not kill until stable gameplay returns.",GuideManual},S{"Kill one previously killed demon after reload; verify the delta.",GuideManual},S{"Restart the mission or enter the next mission without another kill; record the reset.",GuideManual}}},5};
     if(id==18&&s.vrHandMenu.anchorFreePlay)return {"ANCHOR FREE PLAY",{{S{"Fight normally. Mark an issue if a draw feels wrong; finish when ready.",GuideManual}}},1};
-    if(id==18)return {"BODY / WEAPON ANCHOR",{{S{"Face forward and keep still for the baseline.",GuideManual},S{"Head only: left 25 deg, centre; right 25 deg, centre.",GuideManual},S{"Head only: left 45 deg, centre; right 45 deg, centre.",GuideManual},S{"Head only: left 60 deg, centre; right 60 deg, centre.",GuideManual},S{"Glance 70-85 deg, hold three seconds, then return.",GuideManual},S{"Turn past 85 deg comfortably, then return.",GuideManual},S{"Turn your body, use stick turn and crouch; check rings.",GuideManual},S{"Holster and draw on both sides; use the behind-head wheel.",GuideManual},S{"Try both primary calibrations and temporary support Grip.",GuideManual},S{"Save with matching trigger; try alt fire and cancel.",GuideManual}}},10};
+    if(id==18)return {"BODY / WEAPON ANCHOR",{{S{"Stand normally, feet and shoulders facing forward. Look straight ahead until the double buzz.",GuideManual},S{"HEAD ONLY: keep feet, hips and shoulders still. Follow left 25 deg, centre, right 25 deg, centre cues.",GuideManual},S{"HEAD ONLY: shoulders and feet still. Follow the 45 deg cues.",GuideManual},S{"HEAD ONLY: shoulders and feet still. Follow the 60 deg cues.",GuideManual},S{"HEAD ONLY: turn left 77 deg, hold 3 seconds, then centre. Do not rotate your body.",GuideManual},S{"HEAD ONLY: turn right near 88 deg only if comfortable, then return. SKIP if uncomfortable.",GuideManual},S{"WHOLE BODY: turn feet, hips, shoulders and head together 60 deg left; return together.",GuideManual},S{"STICK ONLY: keep head, shoulders and feet still. Turn using right thumbstick, then RECORD.",GuideManual},S{"CROUCH ONLY: face forward, lower your body, then stand again.",GuideManual},S{"Fight normally. Draw and holster both sides and use the wheel; then RECORD.",GuideManual}}},10};
     if(id<5){
         const char* titles[]{"OBJECT DISCOVERY","GRAPPLE GRAB","ORIGINAL MELEE","PISTOL GRAPPLE","DYNAMIC SURFACE OFFSET"};
         if(id==2||id==3)return {titles[id],{{S{"Aim at a stationary non-explosive prop; hold Grip",GuideGrip},S{"Keep Grip held until the object attaches",GuideHold},S{"Release Grip normally",GuideRelease}}},3};
@@ -29,7 +29,8 @@ struct GuidedRun {
     std::string previous,detail;
     bool baselineReady{},sampleValid{},generationChanged{},killChanged{},killDecrease{},bodyReferenceValid{};
     unsigned stableMs{},bodyPhase{},calibrationBase{},hipBase{},wheelBase{};
-    unsigned long long sampleAt{},bodyEventAt{};
+    unsigned long long sampleAt{},bodyEventAt{},angleHoldAt{};
+    bool angleInside{};
     float bodyNeutral{},bodyHead{},bodyZone{},bodyTarget{},bodyStartHeight{},bodyLastZone{},bodyPeak{},bodySpeed{},bodyMaxSpeed{},bodyError{},bodyMaxError{},bodyMaxDisplacement{},bodyDelayMs{-1.f};
     std::array<std::int64_t,12> killBase{},killGloryBase{},killLast{},killGloryLast{};
     std::array<std::uintptr_t,12> killData{};
@@ -90,7 +91,7 @@ unsigned guidedEnabledMask(){
 }
 void guidedBeginStep(const KharvoxGuidedEvidence& e,unsigned long long now){
     auto& g=guidedRun;
-    g.observed=false;g.lastSample=0;g.baselineReady=false;g.sampleValid=false;g.generationChanged=false;g.killChanged=false;g.killDecrease=false;g.stableMs=0;g.killValid={};g.killData={};g.bodyReferenceValid=false;g.bodyPhase=0;g.bodyEventAt=0;g.sampleAt=0;g.bodyPeak=g.bodyMaxSpeed=g.bodyMaxError=g.bodyMaxDisplacement=0;g.bodyDelayMs=-1.f;g.detail.clear();g.calibrationBase=s.vrHandMenu.anchorCalibrationEvents;g.hipBase=s.vrHandMenu.anchorHipEvents;g.wheelBase=s.vrHandMenu.anchorWheelEvents;g.stepStart=now;g.elapsed=0;g.lastTick=now;g.releaseBase=e.releaseCount;g.horizontalBase=e.horizontalMotion;g.verticalBase=e.verticalMotion;
+    g.observed=false;g.lastSample=0;g.baselineReady=false;g.sampleValid=false;g.generationChanged=false;g.killChanged=false;g.killDecrease=false;g.stableMs=0;g.killValid={};g.killData={};g.bodyReferenceValid=false;g.bodyPhase=0;g.bodyEventAt=0;g.angleHoldAt=0;g.angleInside=false;g.sampleAt=0;g.bodyPeak=g.bodyMaxSpeed=g.bodyMaxError=g.bodyMaxDisplacement=0;g.bodyDelayMs=-1.f;g.detail.clear();g.calibrationBase=s.vrHandMenu.anchorCalibrationEvents;g.hipBase=s.vrHandMenu.anchorHipEvents;g.wheelBase=s.vrHandMenu.anchorWheelEvents;g.stepStart=now;g.elapsed=0;g.lastTick=now;g.releaseBase=e.releaseCount;g.horizontalBase=e.horizontalMotion;g.verticalBase=e.verticalMotion;
     if(g.id>=5&&g.id<17){const unsigned group=(g.id-5)%6;g.evidenceBase=e.collect[group];}
 }
 void guidedAdvance(bool captured,const KharvoxGuidedEvidence& e,unsigned long long now){
@@ -193,13 +194,10 @@ bool guidedKillSample(bool first){
     g.killChanged=g.killChanged||changed;
     g.stableMs=changed?0u:std::min(10000u,g.stableMs+250u);
     g.detail="Kills +"+std::to_string(positive)+"  Glory +"+std::to_string(gloryPositive)+"  Slots "+std::to_string(changedSlots);
-    if(g.step==0){g.previous=g.killChanged?"Control changed; investigate":"CONTROL - wait without killing";return g.stableMs>=3000u||g.killChanged;}
-    if(g.step==7||g.step==8){g.previous="CONTROL - perform action then RECORD; no kill expected";return false;}
-    if(g.step==9){g.previous=(g.generationChanged||g.killDecrease)?"Reload/rollback candidate seen":"Waiting for reload / rollback";return g.generationChanged||g.killDecrease;}
-    const auto expected=g.step==2||g.step==6?2:1;
-    const bool match=positive>=expected&&(g.step!=3||gloryPositive>0);
-    g.previous=match?"Candidate delta observed; verify action":positive>0?"Partial delta; continue":"READY - waiting for kill delta";
-    return match;
+    if(g.step<=1){g.previous="CONTROL - perform action then RECORD; no kill expected";return false;}
+    if(g.step==2||g.step==4){g.previous=(g.generationChanged||g.killDecrease)?"Reload/rollback seen; wait for stable gameplay":"Waiting for reset / transition";return (g.generationChanged||g.killDecrease)&&g.stableMs>=1000u;}
+    g.previous=positive>0?"Candidate delta observed; verify ONE re-kill":"READY - waiting for one kill";
+    return positive>0;
 }
 bool guidedBodySample(bool rightGripDown,bool leftGripDown){
     const auto& m=s.vrHandMenu;
@@ -222,7 +220,8 @@ bool guidedBodySample(bool rightGripDown,bool leftGripDown){
         if(magnitude>5.f){g.bodyNeutral=g.bodyHead;g.stableMs=0;}
         else if(dt>0.f)g.stableMs+=unsigned(dt*1000.f);
         g.baselineReady=g.stableMs>=1000u;
-        g.previous=g.baselineReady?"READY - perform movement":"BASELINE - face forward and hold still";
+        g.previous=g.baselineReady?"READY - perform movement":"PREPARE: face straight ahead and hold still";
+        if(g.baselineReady)for(auto& cue:s.configSaveCues)kharvox::queuePhysicalDoublePulse(cue,now);
         return false;
     }
     g.bodyPeak=std::max(g.bodyPeak,magnitude);
@@ -234,25 +233,32 @@ bool guidedBodySample(bool rightGripDown,bool leftGripDown){
     bool actionEvidence=false;
     if(m.anchorFreePlay){actionEvidence=g.elapsed>=3000&&(g.bodyPeak>=15.f||m.anchorHipEvents!=g.hipBase||m.anchorWheelEvents!=g.wheelBase);g.previous="FREE PLAY - fight, draw and holster normally";}
     else if(g.step==0){actionEvidence=true;g.previous="Baseline ready; record and continue";}
-    else if(g.step>=1&&g.step<=3){
-        const float limit=g.step==1?25.f:g.step==2?45.f:60.f;
-        if(g.bodyPhase==0&&relative>=limit-3.f)g.bodyPhase=1;
-        if(g.bodyPhase==1&&magnitude<=10.f)g.bodyPhase=2;
-        if(g.bodyPhase==2&&relative<=-limit+3.f)g.bodyPhase=3;
-        if(g.bodyPhase==3&&magnitude<=10.f)g.bodyPhase=4;
-        const char* phases[]{"Turn LEFT","Return to centre","Turn RIGHT","Return to centre","Both sides recorded"};
-        g.previous=phases[g.bodyPhase];actionEvidence=g.bodyPhase==4;
-    }else if(g.step==4||g.step==5){
-        const float limit=g.step==4?70.f:85.f;
-        if(g.bodyPhase==0&&magnitude>=limit){g.bodyPhase=1;g.bodyEventAt=now;}
-        if(g.bodyPhase==1&&g.step==4&&(magnitude<70.f||magnitude>85.f)){g.bodyPhase=0;g.bodyEventAt=0;}
-        if(g.bodyPhase==1&&(g.step==5||now-g.bodyEventAt>=3000))g.bodyPhase=2;
-        if(g.bodyPhase==2&&magnitude<=10.f)g.bodyPhase=3;
-        g.previous=g.bodyPhase==0?"Waiting for target angle":g.bodyPhase==1?"Hold angle for three seconds":g.bodyPhase==2?"Return to centre":"Movement sequence recorded";
-        actionEvidence=g.bodyPhase==3;
-    }else if(g.step==6){actionEvidence=g.bodyPeak>=60.f||g.bodyMaxDisplacement>=.20f;g.previous=actionEvidence?"Motion captured; verify body turn manually":"Waiting for body turn or crouch";}
-    else if(g.step==7){actionEvidence=m.anchorHipEvents!=g.hipBase&&m.anchorWheelEvents!=g.wheelBase;g.previous="Hip events "+std::to_string(m.anchorHipEvents-g.hipBase)+"  Wheel entries "+std::to_string(m.anchorWheelEvents-g.wheelBase);}
-    else {actionEvidence=m.anchorCalibrationEvents!=g.calibrationBase;g.previous=actionEvidence?"Calibration transition recorded; verify manually":"Waiting for calibration action";}
+    else if(g.step>=1&&g.step<=6){
+        const bool bilateral=g.step<=3;
+        const float limit=g.step==1?25.f:g.step==2?45.f:g.step==3||g.step==6?60.f:g.step==4?77.f:88.f;
+        const unsigned finish=bilateral?4u:2u;
+        if(g.bodyPhase>=finish){actionEvidence=true;g.previous="Movement sequence recorded";}
+        else{
+            const float target=(g.bodyPhase%2)?0.f:(g.bodyPhase==2||g.step==5?-limit:limit);
+            const bool inside=std::abs(kharvox::vrSpatialWrap(relative-target))<=3.f;
+            const unsigned hold=g.step==4&&g.bodyPhase==0?3000u:350u;
+            if(inside&&!g.angleInside){g.angleHoldAt=now;for(auto& cue:s.configSaveCues)kharvox::queuePhysicalZoneEntryCue(cue,now);}
+            if(!inside)g.angleHoldAt=0;
+            g.angleInside=inside;
+            const auto held=inside&&g.angleHoldAt?now-g.angleHoldAt:0;
+            const char* direction=target==0.f?"RETURN TO CENTRE":target>0.f?"TURN LEFT":"TURN RIGHT";
+            g.previous=std::string(g.step==6?"WHOLE BODY: ":"HEAD ONLY: ")+direction;
+            g.detail="Target "+std::to_string(int(target))+" | Actual "+std::to_string(int(relative))+" deg";
+            if(inside)g.detail+=" | HOLD "+std::to_string(hold-std::min<unsigned long long>(hold,held))+" ms";
+            if(inside&&held>=hold){
+                log("[GUIDED-TEST] [BODY-TARGET] mode="+std::to_string(m.anchorResearchMode)+" step="+std::to_string(g.step+1)+" target="+std::to_string(target)+" actual="+std::to_string(relative)+" hold_ms="+std::to_string(held));
+                for(auto& cue:s.configSaveCues)kharvox::queuePhysicalDoublePulse(cue,now);
+                ++g.bodyPhase;g.angleInside=false;g.angleHoldAt=0;actionEvidence=g.bodyPhase>=finish;
+            }
+        }
+    }else if(g.step==7){g.previous="STICK ONLY - turn with thumbstick; RECORD after returning";actionEvidence=false;}
+    else if(g.step==8){actionEvidence=g.bodyMaxDisplacement>=.20f&&std::abs(s.trackingHeadPosition.y-g.bodyStartHeight)<.08f;g.previous=actionEvidence?"Crouch and return recorded":"CROUCH ONLY - lower then stand";}
+    else {actionEvidence=m.anchorHipEvents!=g.hipBase&&m.anchorWheelEvents!=g.wheelBase;g.previous="Hip events "+std::to_string(m.anchorHipEvents-g.hipBase)+"  Wheel entries "+std::to_string(m.anchorWheelEvents-g.wheelBase);}
     // Nearby grip events are intent candidates, never automatically labelled failures.
     using ZoneCapture=kharvox::VrLiveCapture;
     const auto& zoneCfg=gunslingerPositionSettings();
@@ -325,7 +331,7 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
     const bool playable=gameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&!s.objectGripCalibrating;
     const auto dt=playable&&g.lastTick&&now>=g.lastTick?std::min(250ULL,now-g.lastTick):0ULL;
     g.lastTick=now;
-    if(!playable){g.sampleAt=0;return;}
+    if(!playable){g.sampleAt=0;g.angleHoldAt=0;g.angleInside=false;return;}
     if(g.id>=19||(g.completeAt&&now-g.completeAt>=4000)){
         g.id=99;g.completeAt=0;
         unsigned pending=g.queued&~g.finished;
@@ -395,7 +401,8 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
         log("[GUIDED-TEST] [BODY-USER-ISSUE] mode="+std::to_string(m.anchorResearchMode)+" elapsed_ms="+std::to_string(g.elapsed)+" head="+std::to_string(g.bodyHead)+" zone="+std::to_string(g.bodyZone)+" error="+std::to_string(g.bodyError));return;
     }
     if(g.id==18&&m.anchorFreePlay&&command==2){guidedAdvance(g.observed,evidence,now);return;}
-    const bool controlManual=g.id==17&&(g.step==7||g.step==8)&&g.baselineReady&&g.sampleValid;
+    const bool controlManual=(g.id==17&&g.step<=1&&g.baselineReady&&g.sampleValid)||(g.id==18&&g.step==7&&g.baselineReady);
+    if(g.id==18&&!m.anchorFreePlay&&g.step<=6&&g.observed&&command==0){guidedAdvance(true,evidence,now);return;}
     if(g.id>=17&&command==3&&!g.observed&&!controlManual){log("[GUIDED-TEST] no action evidence; record refused");return;}
     if(controlManual&&command==3)log("[GUIDED-TEST] control action manually confirmed; candidate change="+std::to_string(g.killChanged));
     if(command==2||command==3)guidedAdvance(g.id>=17?(command==3&&(g.observed||controlManual)):g.observed,evidence,now);

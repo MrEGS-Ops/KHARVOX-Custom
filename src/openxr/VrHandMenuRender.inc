@@ -1236,8 +1236,8 @@ void paintVrHandMenu() {
         if(!previous.empty())wrap(guideX+14,guideY+46,guideW-28,46,previous,
             g.id>=17?(g.observed?RGB(128,255,177):g.baselineReady?RGB(84,233,214):RGB(255,204,128)):previous.find("SKIP")==0?RGB(255,204,128):RGB(128,255,177));
         const std::string next=g.completeAt?"Module finished; see log for evidence":plan.steps[g.step].text;
-        wrap(guideX+14,guideY+96,guideW-28,g.id==17?48:72,next,g.completeAt?RGB(128,255,177):white);
-        if(g.id==17&&!g.detail.empty())write(guideX+14,guideY+149,g.detail,RGB(84,233,214));
+        wrap(guideX+14,guideY+96,guideW-28,(g.id==17||g.id==18)?48:72,next,g.completeAt?RGB(128,255,177):white);
+        if((g.id==17||g.id==18)&&!g.detail.empty())write(guideX+14,guideY+149,g.detail,g.angleInside?RGB(128,255,177):RGB(84,233,214));
         fill(guideX+12,guideY+176,guideW-24,3,RGB(58,70,79));
         fill(guideX+12,guideY+176,static_cast<int>((guideW-24)*g.step/plan.count),3,RGB(55,209,214));
         if(guidedResponseVisible()){
