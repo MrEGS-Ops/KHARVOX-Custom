@@ -109,10 +109,10 @@ float punchSpeedMetersPerSec{2.8f};
     bool sessionTimerEnabled{}; // session elapsed is NOT persisted, only this display preference
     int sessionTimerCorner{2};
     // Level readouts remain opt-in; records are stored separately.
-    std::array<bool,3> levelDisplayEnabled{{false,true,false}};
+    std::array<bool,3> levelDisplayEnabled{{false,false,false}};
     std::array<int,3> levelDisplayPosition{{statsPixelPosition(726,80),statsPixelPosition(726,10),statsPixelPosition(365,10)}};
-    std::array<bool,5> killDisplayEnabled{{false,false,false,false,true}};
-    std::array<int,5> killDisplayPosition{{statsPixelPosition(8,80),statsPixelPosition(8,150),statsPixelPosition(8,220),statsPixelPosition(8,290),statsPixelPosition(8,10)}};
+    std::array<bool,5> killDisplayEnabled{{false,false,false,false,false}};
+    std::array<int,5> killDisplayPosition{{statsPixelPosition(480,220),statsPixelPosition(8,150),statsPixelPosition(8,220),statsPixelPosition(8,290),statsPixelPosition(8,10)}};
     bool killStreakIndicator{true};
     bool levelSummaryEnabled{true};
 };
@@ -215,6 +215,19 @@ inline bool vrStatsSetEnabled(VrLiveSettings& s,int item,bool on) noexcept {
         }
     }
     return true;
+}
+// Record defaults are temporary; custom positions and ordinary preferences survive.
+inline VrLiveSettings vrStatsRecordLayout(const VrLiveSettings& saved,bool recording){
+    auto result=saved;
+    if(recording){
+        vrStatsSetEnabled(result,4,true);
+        if(vrStatsPositionsOverlap(4,vrStatsCorner(result,4),7,vrStatsCorner(result,7)))
+            result.killDisplayPosition[0]=statsPixelPosition(480,220);
+        if(vrStatsPositionsOverlap(4,vrStatsCorner(result,4),7,vrStatsCorner(result,7)))
+            result.killDisplayPosition[0]=statsPixelPosition(8,480);
+        vrStatsSetEnabled(result,7,true);
+    }
+    return result;
 }
 // Ordinary display changes never close the Mod Menu. Only a successful
 // confirmed DEV Reset All does; failed writes and per-item resets stay open.

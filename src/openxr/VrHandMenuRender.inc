@@ -116,7 +116,10 @@ void paintVrHandMenu() {
         ||(m.pendingStatsReset>=0&&m.confirmDeathResetUntilMs&&noticeNow<=m.confirmDeathResetUntilMs);
     const float noticeOpacity=m.messageNotice.update(m.message,noticeNow,pendingConfirmation);
     const COLORREF descriptionBackground=RGB(21,31,39);
-    const auto& layout=editingHud?m.hudDraft:s.vrLiveSettings;
+    const auto layout=editingHud?m.hudDraft:kharvox::vrStatsRecordLayout(s.vrLiveSettings,s.levelProgress.armed);
+    const bool startNotice=statsGameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&s.levelProgress.armed
+        &&s.levelStartNoticeMs&&noticeNow>=s.levelStartNoticeMs&&noticeNow-s.levelStartNoticeMs<4000;
+    constexpr int startX=265,startY=560,startW=430,startH=78;
     std::array<bool,kharvox::kVrStatsItemCount> statsVisible{};
     std::array<int,kharvox::kVrStatsItemCount> statsCorners{};
     for(int i=0;i<kharvox::kVrStatsItemCount;++i){statsVisible[i]=kharvox::vrStatsEnabled(layout,i);statsCorners[i]=kharvox::vrStatsCorner(layout,i);}
@@ -174,6 +177,7 @@ void paintVrHandMenu() {
             fill(x,y,width,counterH,RGB(19,23,30));
             fill(x,y,4,counterH,i>=7?RGB(205,167,94):i>=2&&i!=6?RGB(55,209,214):RGB(210,69,76));
         }
+        if(startNotice){fill(startX,startY,startW,startH,RGB(19,30,38));fill(startX,startY,5,startH,RGB(55,209,214));}
     }else if(calibrationView){
         if(devPanel){
             fill(630,144,308,432,RGB(18,29,41));
@@ -367,7 +371,7 @@ void paintVrHandMenu() {
                 const char* labels[]{"KILLS","SESSION KILLS","CAMPAIGN KILLS","LIFETIME KILLS"};
                 write(x+16,y+5,labels[i-7],muted);
                 SelectObject(dc,regular);
-                const auto value=i==7?k.current:i==8?k.session:i==9?k.campaign:k.lifetime;
+                const auto value=i==7?(s.levelProgress.armed?(k.session>=s.levelRecordKillBaseline?k.session-s.levelRecordKillBaseline:0):k.current):i==8?k.session:i==9?k.campaign:k.lifetime;
                 const auto number=i==7&&!k.valid?std::string("--"):std::to_string(value);
                 write(x+16,y+28,number,RGB(235,202,132));
                 if(i==7&&!editingHud&&layout.killStreakIndicator&&k.valid){
@@ -426,6 +430,12 @@ void paintVrHandMenu() {
                         write(deathsX,y+28,deathsText,RGB(235,92,99));
                 }
             }
+        }
+        if(startNotice){
+            SelectObject(dc,regular);write(startX+16,startY+7,"LEVEL RECORDING STARTED",RGB(84,233,214));
+            SelectObject(dc,smallFont);std::string name="Detecting mission...";
+            for(const auto& mission:kharvox::kCampaignMissions)if(s.levelProgress.verifiedMapKey==mission.key){name=mission.title;break;}
+            write(startX+16,startY+41,name,white);
         }
         if(editingHud){
             SelectObject(dc,smallFont);
@@ -628,7 +638,12 @@ void paintVrHandMenu() {
                     label(x+177,y,78,h,toggle?(on?"ON":"OFF"):hands[std::clamp(s.vrLiveSettings.punchHands,0,2)],
                         toggle&&!on?muted:accent);
                 }else{
-                    control(x,y,w,h,option.label,hot,option.control==RadialControl::Reset?RGB(255,202,137):white);
+                    const char* buttonLabel=option.label;
+                    if(option.mod==RadialMod::Stats&&option.action==3){
+                        const bool running=s.levelProgress.armed;
+                        buttonLabel=running?(kharvox::vrLevelStopPending(m,GetTickCount64())?"Confirm stop":"Stop level record"):(kharvox::vrLevelStartPending(m,0,GetTickCount64())?"Confirm start":"Start level record");
+                    }
+                    control(x,y,w,h,buttonLabel,hot,option.control==RadialControl::Reset?RGB(255,202,137):white);
                 }
             }
             // A pending reset is an actionable prompt, not a transient notice.
@@ -739,7 +754,7 @@ void paintVrHandMenu() {
                 &&s.levelProgress.verifiedMapKey==mission.key;
             const bool confirming=recording
                 ?kharvox::vrLevelStopPending(m,GetTickCount64())
-                :kharvox::vrLevelStartPending(m,chosen,GetTickCount64());
+                :kharvox::vrLevelStartPending(m,0,GetTickCount64());
             const auto ranked=m.recordSort==2?kharvox::levelRankedKillRuns(s.levelRecords,mission.key):kharvox::levelRankedRuns(s.levelRecords,mission.key,m.recordSort==1);
             write(538,152,mission.title,white);
             fill(531,190,384,47,m.hovered==131
@@ -769,7 +784,7 @@ void paintVrHandMenu() {
                 ?RGB(52,83,99):RGB(39,49,63));
             write(550,579,recording
                 ?(confirming?"CONFIRM STOP (SECOND PRESS)":"STOP RECORD")
-                :(confirming?"CONFIRM START (SECOND PRESS)":"TRACK THIS LEVEL"),
+                :(confirming?"CONFIRM START (SECOND PRESS)":"TRACK CURRENT LEVEL"),
                 confirming?RGB(255,207,66):white);
             write(538,632,recording
                 ?(confirming?"Discard attempt; prior records stay."
@@ -1419,6 +1434,7 @@ void paintVrHandMenu() {
                     if(gunslingerView&&x>=helperX&&x<helperX+helperW&&y>=helperY&&y<helperY+helperH)return 205;
                     if(guideView&&x>=guideX&&x<guideX+guideW&&y>=guideY&&y<guideY+guideH)return 205;
                     if(guideView&&guidedRun.id==18&&!guidedRun.completeAt&&x>=guideX&&x<guideX+470&&y>=guideY+guideH+6&&y<guideY+guideH+194)return 205;
+                    if(startNotice&&x>=startX&&x<startX+startW&&y>=startY&&y<startY+startH)return 245;
                     if(!statsLiveView)return 0;
                     for(int i=0;i<kharvox::kVrStatsItemCount;++i)if(statsVisible[i]||(editingHud&&m.hudDrag==i)){
                         const int width=kharvox::campaignStatsPanelWidth(i);

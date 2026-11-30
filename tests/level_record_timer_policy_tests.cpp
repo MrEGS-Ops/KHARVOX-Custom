@@ -201,5 +201,15 @@ int main(){
     for(unsigned j=0;j<12;++j)levelRecordsAddRun(killRecords,"campaign/01",LevelRun{100+j,j,0,j*2});
     const auto kr=levelRankedKillRuns(killRecords,"campaign/01");assert(kr.size()==5&&kr.front().kills==22&&kr.back().kills==14);
     assert(levelRankedKillRuns(records,"campaign/01").empty());
+    assert(levelMissionFromNativeName("Foundry")==2);
+    assert(levelMissionFromNativeName("maps/game/argent_facility_destroyed.map")==6);
+    assert(levelMissionFromNativeFields("Foundry","Resource Operations")==-1);
+    assert(levelMissionFromNativeName("unknown")==-1);
+    LevelProgress unresolved{};LevelRecords unresolvedRecords{};
+    assert(levelProgressStartAttempt(unresolved,"",1000));
+    levelProgressAdvance(unresolved,false,2000);
+    assert(unresolved.time.elapsedMs==1000);
+    assert(!levelProgressComplete(unresolved,unresolvedRecords,2000));
+    assert(unresolved.completed&&unresolvedRecords.runs.empty());
     return 0;
 }

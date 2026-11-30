@@ -62,8 +62,7 @@ void serviceKillStats(bool playable,bool frontMenu,std::uint64_t generation,std:
     if(k.dirty&&(!playable||now-k.lastSave>=1000)&&!saveKillStats())k.lastSave=now;
 }
 
-// Candidate fields from prior static EXE investigation. Diagnostic only:
-// exact native string layout and mission mapping require in-game confirmation.
+// Signature-gated native map identity. Unknown layouts remain unresolved.
 std::string readCandidateMapString(std::uintptr_t address){
     std::uint32_t length{};std::uintptr_t ptr{};
     if(!guidedReadNative(address+8,length)||length==0||length>255||!guidedReadNative(address+16,ptr)||ptr<0x10000)return {};
@@ -74,14 +73,30 @@ std::string readCandidateMapString(std::uintptr_t address){
     for(unsigned char ch:value)if(ch<32||ch>126)return {};
     return value;
 }
+int readCurrentNativeMission(std::string* rawIdentity=nullptr){
+    if(!nativeKillSignatureVerified())return -1;
+    const auto base=reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));std::uintptr_t game{},again{};
+    if(!guidedReadNative(base+0x5b0f6d0,game)||!game)return -1;
+    const auto map=readCandidateMapString(game+0x285c18);
+    const auto file=readCandidateMapString(game+0x29a080);
+    if(!guidedReadNative(base+0x5b0f6d0,again)||again!=game)return -1;
+    if(rawIdentity)*rawIdentity=map+"|"+file;
+    return kharvox::levelMissionFromNativeFields(map,file);
+}
 void serviceMapIdentityResearch(bool playable,std::uint64_t now){
     static std::uint64_t last{};static std::string old;
     if(!playable||now-last<500)return;last=now;
-    if(!nativeKillSignatureVerified())return;
-    const auto base=reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));std::uintptr_t game{};
-    if(!guidedReadNative(base+0x5b0f6d0,game)||!game)return;
-    const auto map=readCandidateMapString(game+0x285c18);
-    const auto file=readCandidateMapString(game+0x29a080);
-    const auto value="mapName="+map+" mapFileName="+file;
-    if(value!=old){log("[MISSION-ID] "+value+" attribution=UNVERIFIED");old=value;}
+    std::string raw;
+    const int mission=readCurrentNativeMission(&raw);
+    const auto value=raw+" mission="+std::to_string(mission);
+    if(value!=old){log("[MISSION-ID] "+value);old=value;}
+    if(s.levelProgress.armed&&s.levelProgress.verifiedMapKey.empty()&&mission>=0
+        &&s.levelRecordStartGeneration==KharvoxCameraLevelTransitionGeneration())
+        s.levelProgress.verifiedMapKey=kharvox::kCampaignMissions[mission].key;
+    else if(s.levelProgress.armed&&mission>=0&&!s.levelProgress.verifiedMapKey.empty()
+        &&s.levelProgress.verifiedMapKey!=kharvox::kCampaignMissions[mission].key){
+        s.levelProgress.verifiedMapKey.clear();
+        s.levelRecordStartGeneration=0; // never assign a different mission to this attempt
+        log("[LEVEL-STATS] mission changed during attempt; ranking disabled");
+    }
 }

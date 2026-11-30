@@ -155,7 +155,7 @@ void radialInput(int hit,bool click,bool rightGrip){
             if(setting.action==4){const auto before=s.vrLiveSettings;s.vrLiveSettings.levelSummaryEnabled=!before.levelSummaryEnabled;
                 if(!saveVrLiveSettings()){s.vrLiveSettings=before;m.message="Could not save Level Summary setting.";}
                 else{m.message=s.vrLiveSettings.levelSummaryEnabled?"Level Summary ON":"Level Summary OFF";kharvox::queueMenuSaveCue(s.configSaveCues,true,true,GetTickCount64());}return;}
-            if(setting.action==3){m.message="Automatic mission ID not verified. Select your mission in Level Records.";}
+            if(setting.action==3){handleVrLevelRecordTrack(-1);return;}
             m.page=setting.action==1?VrMenuPage::Stats:VrMenuPage::Records;
             m.hudDraft=s.vrLiveSettings;
             m.hudDrag=m.hudSelection=-1;

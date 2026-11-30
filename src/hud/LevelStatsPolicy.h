@@ -16,7 +16,7 @@
 #include <utility>
 
 // Native level-transition generations change on checkpoint reloads too.
-// Record attribution therefore requires the player's explicit mission choice.
+// Record attribution requires a recognized native mission identity, not a menu selection.
 namespace kharvox {
 struct CampaignMission {const char* key;const char* title;};
 inline constexpr std::array<CampaignMission,13> kCampaignMissions{{
@@ -34,6 +34,34 @@ inline constexpr std::array<CampaignMission,13> kCampaignMissions{{
     {"campaign/12","12  VEGA Central Processing"},
     {"campaign/13","13  Argent D'Nur"},
 }};
+// Exact normalized title or map-file basename, never substring or guessed mission order.
+inline std::string levelMissionToken(std::string_view raw){
+    std::string text;
+    for(unsigned char c:raw){
+        if(c>='A'&&c<='Z')c=static_cast<unsigned char>(c-'A'+'a');
+        if((c>='a'&&c<='z')||(c>='0'&&c<='9'))text+=char(c);
+    }
+    return text;
+}
+inline int levelMissionFromNativeName(std::string_view raw){
+    const auto last=raw.find_last_of("/\\");
+    if(last!=std::string_view::npos)raw.remove_prefix(last+1);
+    if(raw.size()>4&&raw.substr(raw.size()-4)==".map")raw.remove_suffix(4);
+    const auto token=levelMissionToken(raw);
+    if(token.empty())return -1;
+    for(int i=0;i<int(kCampaignMissions.size());++i){
+        const std::string_view title=kCampaignMissions[i].title;
+        if(token==levelMissionToken(title.substr(4))||token==levelMissionToken(title))return i;
+    }
+    constexpr std::array<std::string_view,13> missionTitles{{"ripandtear","knowyourenemy","meltdown","beginningoftheend","argenttower","intothefire","hellonearth","abrightertomorrow","lazarus","titansrealm","thecrucible","iamvega","thewell"}};
+    for(int i=0;i<int(missionTitles.size());++i)if(token==missionTitles[i])return i;
+    return -1;
+}
+inline int levelMissionFromNativeFields(std::string_view name,std::string_view file){
+    const int n=levelMissionFromNativeName(name),f=levelMissionFromNativeName(file);
+    if(n>=0&&f>=0&&n!=f)return -1;
+    return n>=0?n:f;
+}
 inline constexpr std::size_t kLevelRecordsMax=64;
 inline constexpr std::size_t kLevelRankLimit=5;
 inline constexpr std::size_t kLevelStoredRunsPerMission=kLevelRankLimit*3;
@@ -184,9 +212,9 @@ inline constexpr bool levelResultNoticeVisible(
 }
 inline bool levelProgressStartAttempt(LevelProgress& progress,
     const std::string& verifiedKey,std::uint64_t nowMs=0) {
-    if(!levelRecordKeyValid(verifiedKey))return false;
+    if(!verifiedKey.empty()&&!levelRecordKeyValid(verifiedKey))return false;
     progress=LevelProgress{};
-    progress.verifiedMapKey=verifiedKey;
+    progress.verifiedMapKey=verifiedKey; // empty = tracking, not eligible for a ranked save yet
     progress.armed=true;
     // The competitive clock begins at the user's confirmation, not at the
     // next rendered frame or after the RIPSHIFT Mod Menu closes.
@@ -334,6 +362,8 @@ inline bool levelProgressComplete(LevelProgress& progress,
     progress.bestUpdated=false;
     progress.previousBestMs=0;
     progress.bestImprovementMs=0;
+    progress.completedKills=kills;
+    progress.completedDeaths=static_cast<std::uint32_t>(std::min<std::uint64_t>(progress.deaths,1000000000ULL));
     if(!levelRecordKeyValid(progress.verifiedMapKey)
         ||!progress.completedTimeMs)return false;
     const auto priorBest=levelBestFor(records,progress.verifiedMapKey);

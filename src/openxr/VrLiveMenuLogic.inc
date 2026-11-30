@@ -511,12 +511,8 @@ void captureVrLivePosition(){
     m.mode=kharvox::VrHandMenuMode::Menu;
     m.message="Zone saved to UserData and applied instantly.";
 }
-// Until native DOOM map identity has been verified, the owner can select
-// their campaign mission explicitly. This makes Level Best usable without
-// silently attributing checkpoint reloads to incorrect missions.
-bool handleVrLevelRecordTrack(int missionIndex){
-    if(missionIndex<0||missionIndex>=static_cast<int>(
-        kharvox::kCampaignMissions.size()))return false;
+// Both start shortcuts operate on the current game, never the browsed leaderboard row.
+bool handleVrLevelRecordTrack(int /*missionIndex*/){
     auto& menu=s.vrHandMenu;
     const auto now=GetTickCount64();
     // While ANY mission is being recorded the action becomes STOP RECORD.
@@ -532,6 +528,7 @@ bool handleVrLevelRecordTrack(int missionIndex){
             return false;
         }
         s.observedSessionDeaths=KharvoxHudCampaignSessionDeaths();
+        s.levelStartNoticeMs=0;
         // The live HUD clock/death totals never stopped, and display settings
         // stay exactly as the user chose them. Only the ranked run is removed.
         menu.message="Record stopped. Unfinished attempt discarded; "
@@ -539,31 +536,27 @@ bool handleVrLevelRecordTrack(int missionIndex){
         log("[LEVEL-STATS] manual STOP RECORD confirmed; no result saved");
         return true;
     }
-    if(!kharvox::vrConfirmLevelStart(menu,missionIndex,now)){
+    if(!KharvoxCameraGameplayActive()||KharvoxHudEndOfLevelMenuActive()){
+        menu.message="Enter a playable level before starting a record.";return false;
+    }
+    if(!kharvox::vrConfirmLevelStart(menu,0,now)){
         menu.message="This Mod Menu will close and the timer will start. "
             "Press TRACK THIS LEVEL again within 6 seconds to confirm.";
         return true; // First press only arms confirmation; time is unchanged.
     }
-    const auto& mission=kharvox::kCampaignMissions[missionIndex];
-    if(!kharvox::levelProgressStartAttempt(s.levelProgress,mission.key,now)){
-        menu.message="Cannot start: invalid campaign mission.";
-        return false;
-    }
+    const int detected=readCurrentNativeMission();
+    const std::string key=detected>=0?kharvox::kCampaignMissions[detected].key:"";
+    if(!kharvox::levelProgressStartAttempt(s.levelProgress,key,now))return false;
+    s.levelRecordStartGeneration=KharvoxCameraLevelTransitionGeneration();
+    s.levelRecordKillBaseline=s.killStats.session;
+    s.levelStartNoticeMs=now;
+    kharvox::queueMenuSaveCue(s.configSaveCues,true,true,now);
     // Beginning another attempt must not resurrect an earlier result toast.
     s.levelResultNoticeStartedAtMs.store(0,std::memory_order_release);
     // A replay of the SAME mission must also start a clean attempt. Preserve
     // all previously saved Level Best times and HUD preferences.
     s.observedSessionDeaths=KharvoxHudCampaignSessionDeaths();
-    // A tracked run begins with LEVEL TIME 00:00 and LEVEL DEATHS 0.
-    // Level Time's visual toggle automatically turns OFF on completion;
-    // unrelated death/session/campaign counters are never reset here.
-    const auto previousHud=s.vrLiveSettings;
-    kharvox::vrStatsSetEnabled(s.vrLiveSettings,4,true);
-    kharvox::vrStatsSetEnabled(s.vrLiveSettings,7,true);
-    if(!saveVrLiveSettings()){
-        s.vrLiveSettings=previousHud;
-        log("[LEVEL-STATS] timed run started but Level Time HUD setting could not be saved");
-    }
+    // Record HUD is a temporary overlay of the saved layout, not a preference write.
     // Exact same input suppression as DEV Reset All: no trigger-to-fire,
     // A-to-crouch or B-to-jump leaking into DOOM on automatic close.
     menu.mode=kharvox::VrHandMenuMode::Closed;
@@ -573,9 +566,9 @@ bool handleVrLevelRecordTrack(int missionIndex){
     menu.consumeMenuTriggerUntilRelease=true;
     menu.hovered=-1;
     menu.cursorX=menu.cursorY=-1.f;
-    menu.message=std::string("Timed level attempt started: ")+mission.title;
+    menu.message.clear();
     log(std::string("[LEVEL-STATS] confirmed timed attempt; Mod Menu closed, mission=")
-        +mission.key+"; ranked timer counts all elapsed time except native DOOM Pause");
+        +(key.empty()?"UNRESOLVED":key)+"; ranked timer counts all elapsed time except native DOOM Pause");
     return true;
 }
 // Record resets are separate from Stats RESET ALL. Neither reset

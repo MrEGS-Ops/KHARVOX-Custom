@@ -488,6 +488,7 @@ struct State {
     kharvox::CampaignRunTime campaignRunTime{};
     kharvox::CampaignRunTime sessionRunTime{}; // never persisted, fresh at process launch
     kharvox::LevelProgress levelProgress{};
+    std::uint64_t levelRecordStartGeneration{},levelRecordKillBaseline{},levelStartNoticeMs{};
     // Display-only, monotonic five-second completion toast; never persisted.
     std::atomic<std::uint64_t> levelResultNoticeStartedAtMs{};
     kharvox::LevelSummary levelSummary{};
@@ -3531,16 +3532,8 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
                 log("[STATS] failed to persist ranked level run; retained in memory");
             else log("[STATS] ranked level run saved");
         }
-        // Only a finished opt-in record automatically hides LEVEL TIME.
-        // Ordinary standalone live HUD time stays user-controlled.
-        if(s.vrLiveSettings.levelDisplayEnabled[0]){
-            kharvox::vrStatsSetEnabled(s.vrLiveSettings,4,false);
-            if(!kharvox::vrLiveSave(kharvox::runtimePathA(
-                "vr_live_mods_saved.cfg"),s.vrLiveSettings))
-                log("[STATS] could not persist automatic Level Time HUD off");
-        }
-        log("[LEVEL-STATS] end-level results recorded; timer disarmed, "
-            "Level Time display off; new manual confirmation required");
+        // Record-only HUD visibility expires with the attempt; saved preferences stay intact.
+        log("[LEVEL-STATS] end-level results recorded; record-only HUD restored");
     }
     if(summaryEdge){
         auto& ls=s.levelSummary;ls={};ls.tracked=progress.completed&&progress.endMenuWasVisible==false;
@@ -9153,7 +9146,7 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
         s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed,
         s.firstTimeSetupNotice.visible||s.gameplayWelcomeNotice.visible,
         controllerReconnectBannerVisible())
-        &&(s.vrLiveSettings.deathCounterEnabled
+        &&(s.levelProgress.armed||s.vrLiveSettings.deathCounterEnabled
             ||s.vrLiveSettings.deathStatisticsEnabled
             ||s.vrLiveSettings.campaignTimerEnabled
              ||s.vrLiveSettings.sessionTimerEnabled

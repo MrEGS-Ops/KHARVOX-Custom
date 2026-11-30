@@ -270,6 +270,15 @@ int main(){
     assert(vrStatsCorner(read,3)==pixel&&vrStatsEnabled(read,3));
     assert(vrStatsSetCorner(read,1,statsPixelPosition(118,349)));
     assert(vrStatsSetEnabled(read,1,true)&&!vrStatsEnabled(read,3));
+    VrLiveSettings recordPrefs{};
+    assert(!vrStatsEnabled(recordPrefs,4)&&!vrStatsEnabled(recordPrefs,7));
+    const auto customTime=statsPixelPosition(600,300);
+    assert(vrStatsSetCorner(recordPrefs,4,customTime));
+    const auto activeRecord=vrStatsRecordLayout(recordPrefs,true);
+    assert(vrStatsEnabled(activeRecord,4)&&vrStatsEnabled(activeRecord,7));
+    assert(vrStatsCorner(activeRecord,4)==customTime);
+    assert(!vrStatsEnabled(recordPrefs,4)&&!vrStatsEnabled(recordPrefs,7));
+    assert(!vrStatsEnabled(vrStatsRecordLayout(recordPrefs,false),4));
     std::remove(file.c_str());
     return 0;
 }
