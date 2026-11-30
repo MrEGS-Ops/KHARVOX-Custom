@@ -59,10 +59,10 @@ inline PhysicalPunchMotion updatePhysicalPunch(PhysicalPunchGesture& g,
     out.straightness=g.path>.00001f?out.distance/g.path:0.f;
     out.alignment=out.distance>.00001f?punchDot(punchUnit(displacement),aimAxis):0.f;
     out.acceleration=(speed-g.startSpeed)/std::max(duration,.001f);out.axisStability=g.minAxisDot;
-    constexpr float cos30=.8660254f,cos35=.8191520f;
-    const bool enoughMotion=duration>=.035f&&out.distance>=.10f;
-    const bool geometry=out.straightness>=.91f&&out.alignment>=cos30
-        &&g.alignedTravel>=g.path*cos30&&g.minAxisDot>=cos35;
+    constexpr float cos30=.8660254f,cos20=.9396926f;
+    const bool enoughMotion=duration>=.055f&&out.distance>=.10f;
+    const bool geometry=out.straightness>=.97f&&out.alignment>=cos30
+        &&g.alignedTravel>=g.path*cos30&&g.minAxisDot>=cos20;
     if(duration>.18f){
         out.reportRejected=!g.reported&&g.peakSpeed>=threshold;
         g.reported=true;g.consumed=true;g.armed=false;return out;
