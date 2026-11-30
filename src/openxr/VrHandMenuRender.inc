@@ -119,22 +119,9 @@ void paintVrHandMenu() {
     const float noticeOpacity=m.messageNotice.update(m.message,noticeNow,pendingConfirmation);
     const COLORREF descriptionBackground=RGB(21,31,39);
     const auto& layout=editingHud?m.hudDraft:s.vrLiveSettings;
-    const std::array<bool,kharvox::kVrStatsItemCount> statsVisible{
-        layout.deathCounterEnabled,
-        layout.deathStatisticsEnabled,
-        layout.campaignTimerEnabled,
-        layout.sessionTimerEnabled,
-        layout.levelDisplayEnabled[0],
-        layout.levelDisplayEnabled[1],
-        layout.levelDisplayEnabled[2]};
-    const std::array<int,kharvox::kVrStatsItemCount> statsCorners{
-        layout.deathCounterCorner,
-        layout.deathStatisticsCorner,
-        layout.campaignTimerCorner,
-        layout.sessionTimerCorner,
-        layout.levelDisplayPosition[0],
-        layout.levelDisplayPosition[1],
-        layout.levelDisplayPosition[2]};
+    std::array<bool,kharvox::kVrStatsItemCount> statsVisible{};
+    std::array<int,kharvox::kVrStatsItemCount> statsCorners{};
+    for(int i=0;i<kharvox::kVrStatsItemCount;++i){statsVisible[i]=kharvox::vrStatsEnabled(layout,i);statsCorners[i]=kharvox::vrStatsCorner(layout,i);}
     const bool statsLiveView=kharvox::campaignStatsCanDraw(
         statsGameplay,m.mode==kharvox::VrHandMenuMode::Closed,
         firstTimeSetupView||gameplayWelcomeView,disconnectView)
@@ -186,7 +173,7 @@ void paintVrHandMenu() {
             const int x=editingHud&&m.hudDrag==i?m.hudX:kharvox::statsPanelX(statsCorners[i],vrMenuW,width);
             const int y=editingHud&&m.hudDrag==i?m.hudY:kharvox::statsPanelY(statsCorners[i],vrMenuH,counterH);
             fill(x,y,width,counterH,RGB(19,23,30));
-            fill(x,y,4,counterH,i>=2&&i!=6?RGB(55,209,214):RGB(210,69,76));
+            fill(x,y,4,counterH,i>=7?RGB(205,167,94):i>=2&&i!=6?RGB(55,209,214):RGB(210,69,76));
         }
     }else if(calibrationView){
         if(devPanel){
@@ -372,6 +359,23 @@ void paintVrHandMenu() {
                 write(x+16,y+28,std::to_string(i==0
                     ?KharvoxHudCampaignDeathCount()
                     :KharvoxHudCampaignSessionDeaths()),RGB(235,92,99));
+            }else if(i>=7){
+                const auto& k=s.killStats;
+                const char* labels[]{"KILLS","SESSION KILLS","CAMPAIGN KILLS","LIFETIME KILLS"};
+                write(x+16,y+5,labels[i-7],muted);
+                SelectObject(dc,regular);
+                const auto value=i==7?k.current:i==8?k.session:i==9?k.campaign:k.lifetime;
+                const auto number=i==7&&!k.valid?std::string("--"):std::to_string(value);
+                write(x+16,y+28,number,RGB(235,202,132));
+                if(i==7&&!editingHud&&layout.killStreakIndicator&&k.valid){
+                    const auto now=GetTickCount64();const float opacity=kharvox::killStreakOpacity(k,now);
+                    if(opacity>0.f){
+                        SIZE size{};GetTextExtentPoint32A(dc,number.c_str(),int(number.size()),&size);
+                        const auto plus="+"+std::to_string(k.streak);SIZE ps{};GetTextExtentPoint32A(dc,plus.c_str(),int(plus.size()),&ps);
+                        const int px=x+16+size.cx+12;
+                        if(px+ps.cx<=x+width-6)write(px,y+28-kharvox::killStreakLift(k,now),plus,RGB(int(19+216*opacity),int(23+166*opacity),int(30+75*opacity)));
+                    }
+                }
             }else if(i==6){
                 write(x+16,y+5,"LEVEL DEATHS",muted);
                 SelectObject(dc,regular);
@@ -423,10 +427,11 @@ void paintVrHandMenu() {
         if(editingHud){
             SelectObject(dc,smallFont);
             write(332,335,"CLICK AND DRAG INTO POSITION",muted);
-            for(int i=0;i<7;++i){
+            write(16,467,"KILLS",muted);write(363,467,"DEATHS",muted);write(710,467,"TIMERS",muted);
+            for(int i=0;i<kharvox::kVrStatsItemCount;++i){
                 if(!statsVisible[i]&&m.hudDrag!=i){
-                    fill(700,hudTrayY(i),254,35,RGB(45,49,54));
-                    write(710,hudTrayY(i)+5,kharvox::vrStatsLabel(i),muted);
+                    fill(hudTrayX(i),hudTrayY(i),254,35,RGB(45,49,54));
+                    write(hudTrayX(i)+10,hudTrayY(i)+5,kharvox::vrStatsLabel(i),muted);
                 }else{
                     const int w=kharvox::campaignStatsPanelWidth(i);
                     const int x=m.hudDrag==i?m.hudX:kharvox::statsPanelX(statsCorners[i],960,w);
@@ -435,6 +440,8 @@ void paintVrHandMenu() {
                     fill(x,y,w,2,edge);fill(x,y+58,w,2,edge);fill(x,y,2,60,edge);fill(x+w-2,y,2,60,edge);
                 }
             }
+            fill(650,660,300,48,RGB(27,36,42));
+            write(660,672,layout.killStreakIndicator?"KILL STREAK: ON":"KILL STREAK: OFF",layout.killStreakIndicator?RGB(235,202,132):muted);
             const char* labels[]={"SAVE","CANCEL","REMOVE"};
             for(int i=0;i<3;++i){
                 fill(220+i*140,660,137,48,RGB(27,36,42));

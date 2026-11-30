@@ -190,6 +190,9 @@ int main(){
         &&levelWidgets.levelDisplayEnabled[1]
         &&levelWidgets.levelDisplayEnabled[2]);
     assert(vrLiveValidSettings(levelWidgets));
+    assert(std::string(vrStatsLabel(7))=="Kills");
+    assert(std::string(vrStatsLabel(10))=="Lifetime Kills");
+    assert(vrStatsEnabled(levelWidgets,7)&&vrStatsEnabled(levelWidgets,10));
     assert(std::string(vrStatsLabel(4))=="Level Time");
     assert(std::string(vrStatsLabel(5))=="Level Best");
     assert(std::string(vrStatsLabel(6))=="Level Deaths");

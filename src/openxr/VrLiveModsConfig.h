@@ -111,6 +111,9 @@ float punchSpeedMetersPerSec{2.8f};
     // Level readouts remain opt-in; records are stored separately.
     std::array<bool,3> levelDisplayEnabled{{false,false,false}};
     std::array<int,3> levelDisplayPosition{{117,129,141}};
+    std::array<bool,4> killDisplayEnabled{};
+    std::array<int,4> killDisplayPosition{{statsPixelPosition(8,80),statsPixelPosition(8,150),statsPixelPosition(8,220),statsPixelPosition(8,290)}};
+    bool killStreakIndicator{true};
 };
 // Native Sync Action pacing is inverse to the displayed speed: lower Hz
 // gives a faster kill, higher Hz a slower one (30 = fast, 240 = slow).
@@ -145,14 +148,14 @@ inline bool vrStatsEnabled(const VrLiveSettings& s,int item) noexcept {
     if(item==1)return s.deathStatisticsEnabled;
     if(item==2)return s.campaignTimerEnabled;
     if(item==3)return s.sessionTimerEnabled;
-    return item>=4&&item<7?s.levelDisplayEnabled[item-4]:false;
+    return item>=4&&item<7?s.levelDisplayEnabled[item-4]:item>=7&&item<11?s.killDisplayEnabled[item-7]:false;
 }
 inline int vrStatsCorner(const VrLiveSettings& s,int item) noexcept {
     if(item==0)return s.deathCounterCorner;
     if(item==1)return s.deathStatisticsCorner;
     if(item==2)return s.campaignTimerCorner;
     if(item==3)return s.sessionTimerCorner;
-    return item>=4&&item<7?s.levelDisplayPosition[item-4]:-1;
+    return item>=4&&item<7?s.levelDisplayPosition[item-4]:item>=7&&item<11?s.killDisplayPosition[item-7]:-1;
 }
 inline constexpr const char* vrStatsLabel(int item) noexcept {
     switch(item){
@@ -163,12 +166,16 @@ inline constexpr const char* vrStatsLabel(int item) noexcept {
         case 4:return "Level Time";
         case 5:return "Level Best";
         case 6:return "Level Deaths";
+        case 7:return "Kills";
+        case 8:return "Session Kills";
+        case 9:return "Campaign Kills";
+        case 10:return "Lifetime Kills";
         default:return "Unknown Stat";
     }
 }
 // Use the actual HUD panel rectangles, not only a cell ID, to prevent
 // closely-spaced positions from accidentally drawing over each other.
-inline constexpr int kVrStatsItemCount=7;
+inline constexpr int kVrStatsItemCount=11;
 inline constexpr bool vrStatsPositionsOverlap(int first,int firstPosition,
     int second,int secondPosition) noexcept {
     if(first<0||first>=kVrStatsItemCount
@@ -190,7 +197,8 @@ inline bool vrStatsSetEnabled(VrLiveSettings& s,int item,bool on) noexcept {
     else if(item==1)s.deathStatisticsEnabled=on;
     else if(item==2)s.campaignTimerEnabled=on;
     else if(item==3)s.sessionTimerEnabled=on;
-    else s.levelDisplayEnabled[item-4]=on;
+    else if(item<7)s.levelDisplayEnabled[item-4]=on;
+    else s.killDisplayEnabled[item-7]=on;
     if(on){
         const int target=vrStatsCorner(s,item);
         for(int other=0;other<kVrStatsItemCount;++other)if(other!=item
@@ -200,7 +208,8 @@ inline bool vrStatsSetEnabled(VrLiveSettings& s,int item,bool on) noexcept {
             else if(other==1)s.deathStatisticsEnabled=false;
             else if(other==2)s.campaignTimerEnabled=false;
             else if(other==3)s.sessionTimerEnabled=false;
-            else s.levelDisplayEnabled[other-4]=false;
+            else if(other<7)s.levelDisplayEnabled[other-4]=false;
+            else s.killDisplayEnabled[other-7]=false;
         }
     }
     return true;
@@ -217,7 +226,8 @@ inline bool vrStatsSetCorner(VrLiveSettings& s,int item,int corner) noexcept {
     else if(item==1)s.deathStatisticsCorner=corner;
     else if(item==2)s.campaignTimerCorner=corner;
     else if(item==3)s.sessionTimerCorner=corner;
-    else s.levelDisplayPosition[item-4]=corner;
+    else if(item<7)s.levelDisplayPosition[item-4]=corner;
+    else s.killDisplayPosition[item-7]=corner;
     // Assigning a position to a hidden widget must not evict anything.
     if(vrStatsEnabled(s,item))vrStatsSetEnabled(s,item,true);
     return true;
@@ -270,6 +280,7 @@ inline bool vrLiveValidSettings(const VrLiveSettings& s) {
     if(!statsPositionValid(s.sessionTimerCorner))return false;
     for(const int position:s.levelDisplayPosition)
         if(!statsPositionValid(position))return false;
+    for(const int position:s.killDisplayPosition)if(!statsPositionValid(position))return false;
     for(int i=0;i<kVrStatsItemCount;++i)
         for(int j=i+1;j<kVrStatsItemCount;++j)
         if(vrStatsEnabled(s,i)&&vrStatsEnabled(s,j)
@@ -529,6 +540,14 @@ inline bool vrLiveLoad(const std::string& path,VrLiveSettings& out){
             if(!(row>>value)||(row>>extra))return false;
             next.levelDisplayPosition[name=="level_time_position"?0:
                 name=="level_best_position"?1:2]=value;
+        }else if(name=="kill_display"){
+            int index{},on{},position{};std::string extra;
+            if(!(row>>index>>on>>position)||index<0||index>=4||(on!=0&&on!=1)||(row>>extra))return false;
+            next.killDisplayEnabled[index]=on!=0;next.killDisplayPosition[index]=position;
+        }else if(name=="kill_streak"){
+            int on{};std::string extra;
+            if(!(row>>on)||(on!=0&&on!=1)||(row>>extra))return false;
+            next.killStreakIndicator=on!=0;
         }else return false;
     }
     if(f.bad()||schema!=1)return false;
@@ -539,7 +558,7 @@ inline bool vrLiveLoad(const std::string& path,VrLiveSettings& out){
     if(next.campaignTimerEnabled)vrStatsSetEnabled(next,2,true);
     if(next.sessionTimerEnabled)vrStatsSetEnabled(next,3,true);
     for(int i=4;i<kVrStatsItemCount;++i)
-        if(next.levelDisplayEnabled[i-4])vrStatsSetEnabled(next,i,true);
+        if(vrStatsEnabled(next,i))vrStatsSetEnabled(next,i,true);
     if(!vrLiveValidSettings(next))return false;
     out=next;
     return true;
@@ -585,6 +604,8 @@ inline bool vrLiveSave(const std::string& path,const VrLiveSettings& s){
        <<"level_best_position "<<s.levelDisplayPosition[1]<<'\n'
        <<"level_deaths_enabled "<<(s.levelDisplayEnabled[2]?1:0)<<'\n'
        <<"level_deaths_position "<<s.levelDisplayPosition[2]<<'\n';
+    for(int i=0;i<4;++i)out<<"kill_display "<<i<<' '<<(s.killDisplayEnabled[i]?1:0)<<' '<<s.killDisplayPosition[i]<<'\n';
+    out<<"kill_streak "<<(s.killStreakIndicator?1:0)<<'\n';
     out.flush();
     if(!out){out.close();fs::remove(tmp,ec);return false;}
     out.close();

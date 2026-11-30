@@ -9152,7 +9152,8 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
              ||s.vrLiveSettings.sessionTimerEnabled
              ||s.vrLiveSettings.levelDisplayEnabled[0]
              ||s.vrLiveSettings.levelDisplayEnabled[1]
-             ||s.vrLiveSettings.levelDisplayEnabled[2]);
+             ||s.vrLiveSettings.levelDisplayEnabled[2]
+             ||std::any_of(s.vrLiveSettings.killDisplayEnabled.begin(),s.vrLiveSettings.killDisplayEnabled.end(),[](bool on){return on;}));
     if((controllerReconnectBannerVisible()||s.firstTimeSetupNotice.visible
             ||s.gameplayWelcomeNotice.visible||statsLiveView||resultsBannerView
             ||(deathCounterGameplay&&gunslingerTutorialVisibleInGameplay())

@@ -163,14 +163,22 @@ void radialInput(int hit,bool click,bool rightGrip){
     }
 }
 
-int hudTrayY(int item){return 710-(7-item)*37;}
+// Disabled widgets grouped by kind. Coordinates are shared with hit testing.
+int hudTrayX(int item){return item>=7?6:item==0||item==1||item==6?353:700;}
+int hudTrayY(int item){
+    const int row=item>=7?item-7:item==0?0:item==1?1:item==6?2:item-2;
+    return 494+row*37;
+}
+bool hudInTray(int x,int y,int item){return x>=hudTrayX(item)&&x<hudTrayX(item)+254&&y>=hudTrayY(item)&&y<hudTrayY(item)+35;}
 int hudTarget(int x,int y){
     const auto& m=s.vrHandMenu;
     if(y>=660&&y<708&&x>=220&&x<640)return 100+(x-220)/140;
-    for(int i=0;i<7;++i){
+    if(y>=660&&y<708&&x>=650&&x<950)return 103;
+    for(int pass=0;pass<2;++pass)for(int i=0;i<kharvox::kVrStatsItemCount;++i){
         const bool on=kharvox::vrStatsEnabled(m.hudDraft,i);
         const int p=kharvox::vrStatsCorner(m.hudDraft,i),w=kharvox::campaignStatsPanelWidth(i);
-        const int left=on?kharvox::statsPanelX(p,960,w):700;
+        if(on!=(pass==0))continue;
+        const int left=on?kharvox::statsPanelX(p,960,w):hudTrayX(i);
         const int top=on?kharvox::statsPanelY(p,720,60):hudTrayY(i);
         if(x>=left&&x<left+(on?w:254)&&y>=top&&y<top+(on?60:35))return i;
     }
@@ -180,6 +188,7 @@ void hudInput(int x,int y,bool press,bool down){
     auto& m=s.vrHandMenu;
     const int hit=hudTarget(x,y);
     if(press&&hit>=100){
+        if(hit==103){m.hudDraft.killStreakIndicator=!m.hudDraft.killStreakIndicator;return;}
         if(hit==102){if(m.hudSelection>=0)kharvox::vrStatsSetEnabled(m.hudDraft,m.hudSelection,false);return;}
         if(hit==100){
             if(!kharvox::vrLiveSave(kharvox::runtimePathA("vr_live_mods_saved.cfg"),m.hudDraft)){m.message="HUD save failed";return;}
@@ -188,11 +197,11 @@ void hudInput(int x,int y,bool press,bool down){
         }
         m.mode=kharvox::VrHandMenuMode::Closed;m.consumeMenuTriggerUntilRelease=true;return;
     }
-    if(press&&hit>=0&&hit<7){
+    if(press&&hit>=0&&hit<kharvox::kVrStatsItemCount){
         const bool on=kharvox::vrStatsEnabled(m.hudDraft,hit);
         const int p=kharvox::vrStatsCorner(m.hudDraft,hit),w=kharvox::campaignStatsPanelWidth(hit);
         m.hudSelection=m.hudDrag=hit;
-        m.hudOffsetX=x-(on?kharvox::statsPanelX(p,960,w):700);
+        m.hudOffsetX=std::min(w-1,x-(on?kharvox::statsPanelX(p,960,w):hudTrayX(hit)));
         m.hudOffsetY=y-(on?kharvox::statsPanelY(p,720,60):hudTrayY(hit));
     }
     if(m.hudDrag<0)return;
@@ -204,9 +213,13 @@ void hudInput(int x,int y,bool press,bool down){
     if(down)return;
     m.hudDrag=-1;
     if(x<0||y<0||x>=960||y>=720)return;
-    if(x>=700&&y>=hudTrayY(0)){kharvox::vrStatsSetEnabled(m.hudDraft,item,false);return;}
-    if((m.hudX<640&&m.hudX+w>220&&m.hudY+60>660)
-        ||(m.hudX+w>700&&m.hudY+60>hudTrayY(0)))return;
+    if(hudInTray(x,y,item)){kharvox::vrStatsSetEnabled(m.hudDraft,item,false);return;}
+    if(m.hudY+60>660)return;
+    // Only visible inactive tiles reserve editor space; enabled HUDs remain movable.
+    for(int other=0;other<kharvox::kVrStatsItemCount;++other)if(other!=item&&!kharvox::vrStatsEnabled(m.hudDraft,other)){
+        const int tx=hudTrayX(other),ty=hudTrayY(other);
+        if(m.hudX<tx+254&&m.hudX+w>tx&&m.hudY<ty+35&&m.hudY+60>ty)return;
+    }
     kharvox::vrStatsSetCorner(m.hudDraft,item,kharvox::statsPixelPosition(m.hudX,m.hudY));
     kharvox::vrStatsSetEnabled(m.hudDraft,item,true);
 }
