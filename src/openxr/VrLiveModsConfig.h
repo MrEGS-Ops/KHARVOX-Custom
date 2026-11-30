@@ -104,18 +104,18 @@ float punchSpeedMetersPerSec{2.8f};
     int punchRingRadius{210};
     int punchHands{2}; // 0 right, 1 left, 2 both
     bool deathCounterEnabled{}; // optional: never clutter the headset by default
-    int deathCounterCorner{statsPixelPosition(8,150)}; // deaths: upper left
+    int deathCounterCorner{statsPixelPosition(8,102)}; // deaths: upper left
     bool deathStatisticsEnabled{};
-    int deathStatisticsCorner{statsPixelPosition(8,80)};
+    int deathStatisticsCorner{statsPixelPosition(8,56)};
     bool campaignTimerEnabled{};
-    int campaignTimerCorner{statsPixelPosition(726,150)}; // times: upper right; saved values take priority
+    int campaignTimerCorner{statsPixelPosition(726,102)}; // times: upper right; saved values take priority
     bool sessionTimerEnabled{}; // session elapsed is NOT persisted, only this display preference
-    int sessionTimerCorner{statsPixelPosition(726,80)};
+    int sessionTimerCorner{statsPixelPosition(726,56)};
     // Level readouts remain opt-in; records are stored separately.
     std::array<bool,3> levelDisplayEnabled{{false,false,false}};
-    std::array<int,3> levelDisplayPosition{{statsPixelPosition(726,10),statsPixelPosition(726,220),statsPixelPosition(8,10)}};
+    std::array<int,3> levelDisplayPosition{{statsPixelPosition(726,10),statsPixelPosition(726,148),statsPixelPosition(8,10)}};
     std::array<bool,5> killDisplayEnabled{{false,false,false,false,false}};
-    std::array<int,5> killDisplayPosition{{statsPixelPosition(367,10),statsPixelPosition(367,80),statsPixelPosition(367,150),statsPixelPosition(367,220),statsPixelPosition(367,290)}};
+    std::array<int,5> killDisplayPosition{{statsPixelPosition(367,10),statsPixelPosition(367,56),statsPixelPosition(367,102),statsPixelPosition(367,148),statsPixelPosition(367,194)}};
     bool killStreakIndicator{true};
     bool levelSummaryEnabled{true};
     bool statsHudEnabled{true};
@@ -188,14 +188,13 @@ inline constexpr bool vrStatsPositionsOverlap(int first,int firstPosition,
         ||second<0||second>=kVrStatsItemCount
         ||!statsPositionValid(firstPosition)
         ||!statsPositionValid(secondPosition))return false;
-    const int firstWidth=campaignStatsPanelWidth(first);
-    const int secondWidth=campaignStatsPanelWidth(second);
-    const int x1=statsPanelX(firstPosition,960,firstWidth);
-    const int y1=statsPanelY(firstPosition,720,60);
-    const int x2=statsPanelX(secondPosition,960,secondWidth);
-    const int y2=statsPanelY(secondPosition,720,60);
-    return x1<x2+secondWidth&&x2<x1+firstWidth
-        &&y1<y2+60&&y2<y1+60;
+    // Reserve the maximum compact text footprint, so expanding counters do
+    // not collide with another saved counter as numbers grow.
+    constexpr int w=statsCompactMaxWidth,h=statsCompactHeight;
+    const int x1=statsCompactAnchoredX(statsPanelX(firstPosition,960,statsCompactReferenceWidth),w);
+    const int x2=statsCompactAnchoredX(statsPanelX(secondPosition,960,statsCompactReferenceWidth),w);
+    const int y1=statsPanelY(firstPosition,720,h),y2=statsPanelY(secondPosition,720,h);
+    return x1<x2+w&&x2<x1+w&&y1<y2+h&&y2<y1+h;
 }
 inline bool vrStatsSetEnabled(VrLiveSettings& s,int item,bool on) noexcept {
     if(item<0||item>=kVrStatsItemCount)return false;

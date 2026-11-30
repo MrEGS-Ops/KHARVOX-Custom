@@ -96,13 +96,13 @@ int main(){
     assert(campaignDeathOpeningIsNew(false,4,4));
     VrLiveSettings counterSettings{};
     assert(!counterSettings.deathCounterEnabled);
-    assert(counterSettings.deathCounterCorner==1);
+    assert(counterSettings.deathCounterCorner==statsPixelPosition(8,102));
     assert(vrLiveModEditable(VrLiveMod::DeathCounter));
     assert(vrLiveModToggleable(VrLiveMod::DeathCounter));
     assert(!vrLiveEffectiveEnabled(counterSettings,VrLiveMod::DeathCounter,true));
     assert(vrLiveSetEnabled(counterSettings,VrLiveMod::DeathCounter,true));
     assert(vrLiveEffectiveEnabled(counterSettings,VrLiveMod::DeathCounter,false));
-    assert(counterSettings.deathCounterCorner==1);
+    assert(counterSettings.deathCounterCorner==statsPixelPosition(8,102));
     assert(deathCounterPanelX(0,960,226)==32);
     assert(deathCounterPanelX(1,960,226)==702);
     assert(deathCounterPanelX(2,960,226)==32);
@@ -143,19 +143,19 @@ int main(){
     assert(vrStatsMenuShouldClose(true,131,true));
     // A lower grid row is clear: campaign deaths, session deaths, and a
     // timer can all draw at once without an overlap.
-    assert(vrStatsSetCorner(stats,2,statsPositionFromGridCell(12)));
+    assert(vrStatsSetCorner(stats,2,statsPixelPosition(726,250)));
     assert(vrStatsSetEnabled(stats,2,true));
     assert(stats.campaignTimerEnabled
         &&stats.deathCounterEnabled&&stats.deathStatisticsEnabled);
-    // Moving the timer onto Campaign Deaths' actual top-right rectangle
-    // replaces only Campaign Deaths, leaving Session Deaths visible.
-    assert(vrStatsSetCorner(stats,2,1));
+    // Moving the timer onto Campaign Deaths' saved position replaces only it.
+    const int campaignDeathPosition=vrStatsCorner(stats,0);
+    assert(vrStatsSetCorner(stats,2,campaignDeathPosition));
     assert(stats.campaignTimerEnabled&&!stats.deathCounterEnabled
         &&stats.deathStatisticsEnabled);
     assert(!vrStatsMenuShouldClose(false,131,true));
-    assert(vrStatsCorner(stats,2)==1);
+    assert(vrStatsCorner(stats,2)==campaignDeathPosition);
     // A hidden item's position preference does not displace visible items.
-    assert(vrStatsSetCorner(stats,0,1));
+    assert(vrStatsSetCorner(stats,0,campaignDeathPosition));
     assert(!stats.deathCounterEnabled&&stats.campaignTimerEnabled);
     // Re-enabling Campaign Deaths replaces the overlapping timer only.
     assert(vrStatsSetEnabled(stats,0,true));
@@ -178,6 +178,19 @@ int main(){
     advanceCampaignRunTime(run,true,6020);
     assert(run.elapsedMs==36); // no pause gap counted
     assert(campaignRunTimeText(3723000)=="01:02:03");
+    assert(compactStatsTime(0)=="0:00");
+    assert(compactStatsTime(8000)=="0:08");
+    assert(compactStatsTime(3599000)=="59:59");
+    assert(compactStatsTime(3723000)=="1:02:03");
+    assert(statsCompactDesiredWidth(80)==statsCompactMinWidth);
+    assert(statsCompactDesiredWidth(180)>statsCompactDesiredWidth(140));
+    assert(statsCompactAnchoredX(0,112)==0);
+    assert(statsCompactAnchoredX(734,112)==848);
+    assert(statsCompactStoredX(848,112)==734);
+    assert(statsKillFlash(1000,1000)==1.f&&statsKillFlash(1000,1350)==0.f);
+    assert(std::string(statsCompactLabel(6))=="DEATHS");
+    assert(std::string(statsCompactLabel(7))=="KILLS");
+    assert(std::string(statsCompactLabel(4))=="TIME");
     assert(campaignStatsPanelWidth(0)==226);
     assert(campaignStatsPanelWidth(1)==226);
     // Session Timer is a fourth, separately positionable display.

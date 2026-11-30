@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -44,6 +45,46 @@ inline std::string campaignRunTimeText(std::uint64_t milliseconds){
         static_cast<unsigned long long>(minutes),
         static_cast<unsigned long long>(secs));
     return result;
+}
+// Gameplay counters use compact duration strings; record files and summary
+// formatting retain their existing format.
+inline std::string compactStatsTime(std::uint64_t milliseconds){
+    const auto seconds=milliseconds/1000ULL;
+    char result[64]{};
+    if(seconds>=3600ULL)std::snprintf(result,sizeof(result),"%llu:%02llu:%02llu",
+        static_cast<unsigned long long>(seconds/3600ULL),
+        static_cast<unsigned long long>((seconds/60ULL)%60ULL),
+        static_cast<unsigned long long>(seconds%60ULL));
+    else std::snprintf(result,sizeof(result),"%llu:%02llu",
+        static_cast<unsigned long long>(seconds/60ULL),
+        static_cast<unsigned long long>(seconds%60ULL));
+    return result;
+}
+inline constexpr int statsCompactHeight=40;
+inline constexpr int statsCompactMinWidth=112;
+inline constexpr int statsCompactMaxWidth=306;
+inline constexpr int statsCompactReferenceWidth=226;
+inline constexpr int statsCompactDesiredWidth(int measured) noexcept {
+    return std::clamp(measured-6,statsCompactMinWidth,statsCompactMaxWidth);
+}
+// Preserve left/centre/right anchoring as the shared panel width changes.
+inline constexpr int statsCompactAnchoredX(int legacyX,int width) noexcept {
+    return std::clamp(legacyX,0,960-statsCompactReferenceWidth)
+        *(960-width)/(960-statsCompactReferenceWidth);
+}
+inline constexpr int statsCompactStoredX(int renderedX,int width) noexcept {
+    const int travel=960-width;
+    return travel>0?(std::clamp(renderedX,0,travel)*(960-statsCompactReferenceWidth)+travel/2)/travel:0;
+}
+inline constexpr const char* statsCompactLabel(int i) noexcept {
+    switch(i){case 0:case 2:case 9:return "CMP";
+        case 1:case 3:case 8:return "RUN";
+        case 4:return "TIME";case 5:case 11:return "BEST";
+        case 6:return "DEATHS";case 7:return "KILLS";case 10:return "LIFE";
+        default:return "";}
+}
+inline constexpr float statsKillFlash(std::uint64_t lastKill,std::uint64_t now) noexcept {
+    return lastKill&&now>=lastKill&&now-lastKill<350?1.f-float(now-lastKill)/350.f:0.f;
 }
 inline constexpr int campaignStatsPanelWidth(int item) noexcept {
     // All four compact readouts use the same width, allowing clean

@@ -70,6 +70,7 @@ void paintVrHandMenu() {
     HBITMAP dib=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&bits,nullptr,0);
     if(!dib||!bits){if(dib)DeleteObject(dib);DeleteDC(dc);return;}
     const auto oldBitmap=SelectObject(dc,dib);
+    std::memset(bits,0,size_t(vrMenuW)*vrMenuH*4u);
     auto fill=[&](int x,int y,int w,int h,COLORREF color){
         const RECT rect{x,y,x+w,y+h};
         HBRUSH brush=CreateSolidBrush(color);
@@ -135,7 +136,14 @@ void paintVrHandMenu() {
     constexpr int helperX=145,helperY=24,helperW=670,helperH=108;
     const bool weaponGuide=m.mode==kharvox::VrHandMenuMode::Calibrating&&m.liveCapture==kharvox::VrLiveCapture::None&&m.weaponCalibrationStage;
     const bool calibrationGuide=(guidedCalibrationVisible()||weaponGuide)&&!disconnectView&&!firstTimeSetupView&&!gameplayWelcomeView&&!resultView;
-    constexpr int counterH=60;
+    constexpr int counterH=kharvox::statsCompactHeight;
+    struct CompactStat {std::string value,extra;int labelWidth{},valueWidth{},extraWidth{},x{},y{};bool visible{};};
+    std::array<CompactStat,kharvox::kVrStatsItemCount> compactStats{};
+    int compactWidth=kharvox::statsCompactMinWidth;
+    const auto statAccent=[](int i){return i>=7?RGB(235,202,132):i>=2&&i!=6?RGB(84,233,214):RGB(235,92,99);};
+    const auto statBackground=[](float flash){return RGB(int(32+flash*23),int(40+flash*8),int(48-flash*12));};
+    const float killFlash=editingHud?0.f:kharvox::statsKillFlash(s.killStats.lastKill,noticeNow);
+    const COLORREF editorBackground=RGB(50,54,58);
     // These independent onboarding panels share one transparent menu Quad.
     constexpr int setupX=95,setupY=115,setupW=770,setupH=495;
     constexpr int welcomeX=95,welcomeY=145,welcomeW=770,welcomeH=435;
@@ -174,13 +182,7 @@ void paintVrHandMenu() {
     }else if(objectCalibrationView){
         // Object calibration uses only the shared top instructor.
     }else if(statsLiveView||guideView||gunslingerView||editingHud){
-        if(statsLiveView||editingHud)for(int i=0;i<kharvox::kVrStatsItemCount;++i)if(statsVisible[i]||(editingHud&&m.hudDrag==i)){
-            const int width=kharvox::campaignStatsPanelWidth(i);
-            const int x=editingHud&&m.hudDrag==i?m.hudX:kharvox::statsPanelX(statsCorners[i],vrMenuW,width);
-            const int y=editingHud&&m.hudDrag==i?m.hudY:kharvox::statsPanelY(statsCorners[i],vrMenuH,counterH);
-            fill(x,y,width,counterH,RGB(19,23,30));
-            fill(x,y,4,counterH,i>=7?RGB(205,167,94):i>=2&&i!=6?RGB(55,209,214):RGB(210,69,76));
-        }
+        // Compact counter backgrounds are drawn after measuring all visible text.
         if(startNotice){fill(startX,startY,startW,startH,RGB(19,30,38));fill(startX,startY,5,startH,RGB(55,209,214));}
     }else if(calibrationView){
         if(devPanel){
@@ -205,6 +207,10 @@ void paintVrHandMenu() {
     HFONT smallFont=CreateFontA(-20,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,
         DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,
         ANTIALIASED_QUALITY,DEFAULT_PITCH,"Segoe UI");
+    HFONT statLabelFont=CreateFontA(-19,0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,
+        DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH,"Segoe UI");
+    HFONT statValueFont=CreateFontA(-26,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,
+        DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,FIXED_PITCH|FF_MODERN,"Consolas");
     HGDIOBJ previous=SelectObject(dc,title);
     auto write=[&](int x,int y,const std::string& text,COLORREF color){
         SetTextColor(dc,color);
@@ -388,86 +394,113 @@ void paintVrHandMenu() {
     }else if(objectCalibrationView){
         // Instructions rendered by calibrationGuide below.
     }else if(statsLiveView||guideView||gunslingerView||editingHud){
-        if(statsLiveView||editingHud)for(int i=0;i<kharvox::kVrStatsItemCount;++i)if(statsVisible[i]||(editingHud&&m.hudDrag==i)){
-            const int width=kharvox::campaignStatsPanelWidth(i);
-            const int x=editingHud&&m.hudDrag==i?m.hudX:kharvox::statsPanelX(statsCorners[i],vrMenuW,width);
-            const int y=editingHud&&m.hudDrag==i?m.hudY:kharvox::statsPanelY(statsCorners[i],vrMenuH,counterH);
-            SelectObject(dc,smallFont);
-            if(i==0||i==1){
-                write(x+16,y+5,i==0?"CAMPAIGN DEATHS":"SESSION DEATHS",muted);
-                SelectObject(dc,regular);
-                write(x+16,y+28,std::to_string(i==0
-                    ?KharvoxHudCampaignDeathCount()
-                    :KharvoxHudCampaignSessionDeaths()),RGB(235,92,99));
-            }else if(i==11){
-                write(x+16,y+5,"BEST KILLS",muted);SelectObject(dc,regular);
-                const auto key=s.levelProgress.armed?s.levelProgress.verifiedMapKey:std::string{};
-                const auto ranks=kharvox::levelRankedKillRuns(s.levelRecords,key);
-                write(x+16,y+28,ranks.empty()?std::string("--"):std::to_string(ranks.front().kills),RGB(235,202,132));
-            }else if(i>=7){
-                const auto& k=s.killStats;
-                const char* labels[]{"KILLS","SESSION KILLS","CAMPAIGN KILLS","LIFETIME KILLS"};
-                write(x+16,y+5,labels[i-7],muted);
-                SelectObject(dc,regular);
-                const auto value=i==7?(s.levelProgress.armed?(k.session>=s.levelRecordKillBaseline?k.session-s.levelRecordKillBaseline:0):k.current):i==8?k.session:i==9?k.campaign:k.lifetime;
-                const auto number=i==7&&!k.valid?std::string("--"):std::to_string(value);
-                write(x+16,y+28,number,RGB(235,202,132));
+        if(statsLiveView||editingHud){
+            // Collect the actual values once; measure with exactly the fonts
+            // used for drawing. Hidden counters cannot affect shared width.
+            const auto& k=s.killStats;
+            int needed=kharvox::statsCompactMinWidth;
+            auto measure=[&](HFONT font,const std::string& text){
+                SelectObject(dc,font);SIZE size{};
+                GetTextExtentPoint32A(dc,text.c_str(),int(text.size()),&size);return int(size.cx);
+            };
+            for(int i=0;i<kharvox::kVrStatsItemCount;++i){
+                auto& item=compactStats[i];item.visible=statsVisible[i]||(editingHud&&m.hudDrag==i);
+                if(!item.visible)continue;
+                if(i==0||i==1)item.value=std::to_string(i==0?KharvoxHudCampaignDeathCount():KharvoxHudCampaignSessionDeaths());
+                else if(i==6)item.value=std::to_string(s.levelProgress.armed?s.levelProgress.deaths:s.levelLiveStats.deaths);
+                else if(i==11){
+                    const auto key=s.levelProgress.armed?s.levelProgress.verifiedMapKey:std::string{};
+                    const auto ranks=kharvox::levelRankedKillRuns(s.levelRecords,key);
+                    item.value=ranks.empty()?"--":std::to_string(ranks.front().kills);
+                }else if(i>=7){
+                    const auto value=i==7?(s.levelProgress.armed?(k.session>=s.levelRecordKillBaseline?k.session-s.levelRecordKillBaseline:0):k.current):i==8?k.session:i==9?k.campaign:k.lifetime;
+                    item.value=i==7&&!k.valid?"--":std::to_string(value);
+                }else{
+                    const bool chosenLevel=i==5&&!s.levelProgress.armed&&m.hudRecordSelected>=0&&m.hudRecordSelected<int(kharvox::kCampaignMissions.size());
+                    const auto key=s.levelProgress.armed?s.levelProgress.verifiedMapKey:chosenLevel?kharvox::kCampaignMissions[m.hudRecordSelected].key:!s.lastCompletedMissionKey.empty()?s.lastCompletedMissionKey:s.levelProgress.verifiedMapKey;
+                    const auto bestRecord=i==5?kharvox::levelFastestRunFor(s.levelRecords,key):nullptr;
+                    const auto best=bestRecord?bestRecord->timeMs:0;
+                    const auto elapsed=i==2?s.campaignRunTime.elapsedMs:i==3?s.sessionRunTime.elapsedMs:i==4?(s.levelProgress.armed?s.levelProgress.time.elapsedMs:s.levelLiveStats.time.elapsedMs):best;
+                    item.value=i==5&&!best?"--:--":kharvox::compactStatsTime(elapsed);
+                    if(i==5&&bestRecord&&bestRecord->deaths!=kharvox::kLevelDeathsUnknown)item.extra=std::to_string(bestRecord->deaths);
+                }
+                item.labelWidth=measure(statLabelFont,kharvox::statsCompactLabel(i));
+                item.valueWidth=measure(statValueFont,item.value);
+                item.extraWidth=item.extra.empty()?0:measure(statValueFont,item.extra)+8;
+                needed=std::max(needed,20+item.labelWidth+8+item.valueWidth+item.extraWidth+4);
+            }
+            const int target=kharvox::statsCompactDesiredWidth(needed);
+            // Ease the shared plate size, but reserve the full text footprint
+            // immediately. Freeze the size during an editor drag.
+            if(!m.hudCompactWidthMs)m.hudCompactWidth=target;
+            else if(m.hudDrag<0){
+                const auto dt=std::min<std::uint64_t>(150,noticeNow>=m.hudCompactWidthMs?noticeNow-m.hudCompactWidthMs:0);
+                const int delta=target-m.hudCompactWidth;
+                const int step=std::max(1,int(std::abs(delta)*float(dt)/150.f+.5f));
+                m.hudCompactWidth+=std::clamp(delta,-step,step);
+            }
+            m.hudCompactWidthMs=noticeNow;
+            compactWidth=std::clamp(m.hudCompactWidth,kharvox::statsCompactMinWidth,kharvox::statsCompactMaxWidth);
+            auto blendRgb=[](COLORREF from,COLORREF to,float t){
+                return RGB(int(GetRValue(from)+(int(GetRValue(to))-int(GetRValue(from)))*t),
+                    int(GetGValue(from)+(int(GetGValue(to))-int(GetGValue(from)))*t),
+                    int(GetBValue(from)+(int(GetBValue(to))-int(GetBValue(from)))*t));
+            };
+            for(int i=0;i<kharvox::kVrStatsItemCount;++i){
+                auto& item=compactStats[i];if(!item.visible)continue;
+                const int footprint=std::min(int(vrMenuW),std::max(compactWidth,28+item.labelWidth+item.valueWidth+item.extraWidth));
+                item.x=editingHud&&m.hudDrag==i?m.hudX:kharvox::statsCompactAnchoredX(kharvox::statsPanelX(statsCorners[i],vrMenuW,kharvox::statsCompactReferenceWidth),compactWidth);
+                item.x=std::clamp(item.x,0,int(vrMenuW)-footprint);
+                item.y=editingHud&&m.hudDrag==i?m.hudY:kharvox::statsPanelY(statsCorners[i],vrMenuH,counterH);
+                const int x=item.x,y=item.y;
+                const float flash=i==7&&layout.killStreakIndicator&&k.valid?killFlash:0.f;
+                const auto base=statBackground(flash);
+                const auto accent=blendRgb(statAccent(i),RGB(255,244,208),flash*.65f);
+                // Draw the notch, tinted plate and open fading rails. The
+                // live quad uses true alpha in the final BGRA conversion.
+                fill(x,y,compactWidth,counterH-8,base);
+                for(int r=0;r<8;++r)fill(x+r+1,y+counterH-8+r,compactWidth-r-1,1,base);
+                for(int p=10;p<compactWidth;p+=3){
+                    const int strip=std::min(3,compactWidth-p);
+                    const float fade=std::clamp(float(compactWidth-p)/std::max(1.f,compactWidth*.55f),0.f,1.f);
+                    const auto rail=blendRgb(base,accent,.6f*fade);
+                    if(editingHud){const auto bg=blendRgb(editorBackground,base,fade);fill(x+p,y+2,strip,counterH-4,bg);}
+                    fill(x+p,y,strip,1,editingHud?blendRgb(editorBackground,rail,fade):rail);
+                    fill(x+p,y+counterH-1,strip,1,editingHud?blendRgb(editorBackground,rail,fade):rail);
+                }
+                // Three distinct, crisp geometric identification patterns.
+                if(i>=7){
+                    HBRUSH brush=CreateSolidBrush(accent);auto oldBrush=SelectObject(dc,brush);
+                    auto oldPen=SelectObject(dc,GetStockObject(NULL_PEN));
+                    for(int j=0;j<3;++j){const int yy=y+2+j*11;
+                        POINT poly[]={{x,yy},{x+6,yy+5},{x+12,yy},{x+12,yy+5},{x+6,yy+10},{x,yy+5}};
+                        Polygon(dc,poly,6);}
+                    SelectObject(dc,oldPen);SelectObject(dc,oldBrush);DeleteObject(brush);
+                }else if(i>=2&&i!=6){
+                    fill(x+1,y,2,counterH-8,accent);
+                    for(int j=0;j<5;++j)fill(x+5,y+3+j*7,j%2?4:8,2,accent);
+                }else{
+                    for(int r=0;r<counterH;++r)for(int p=0;p<11;++p)
+                        if((r<counterH-8||p>r-(counterH-8))&&((r+p)%12<7))
+                            fill(x+p,y+r,1,1,accent);
+                }
+                SelectObject(dc,statLabelFont);write(x+19,y+9,kharvox::statsCompactLabel(i),RGB(205,215,224));
+                SelectObject(dc,statValueFont);
+                const int valueX=x+19+item.labelWidth+8;
+                write(valueX,y+5,item.value,accent);
+                if(!item.extra.empty())write(valueX+item.valueWidth+8,y+5,item.extra,statAccent(6));
+                // Retain the original streak count, floating beneath the main
+                // kills counter rather than widening all unrelated counters.
                 if(i==7&&!editingHud&&layout.killStreakIndicator&&k.valid){
-                    const auto now=GetTickCount64();const float opacity=kharvox::killStreakOpacity(k,now);
+                    const float opacity=kharvox::killStreakOpacity(k,noticeNow);
                     if(opacity>0.f){
-                        SIZE size{};GetTextExtentPoint32A(dc,number.c_str(),int(number.size()),&size);
-                        const auto plus="+"+std::to_string(k.streak);SIZE ps{};GetTextExtentPoint32A(dc,plus.c_str(),int(plus.size()),&ps);
-                        const int px=x+16+size.cx+12;
-                        if(px+ps.cx<=x+width-6)write(px,y+28-kharvox::killStreakLift(k,now),plus,RGB(int(19+216*opacity),int(23+166*opacity),int(30+75*opacity)));
+                        const auto plus="+"+std::to_string(k.streak);
+                        const int px=std::min(valueX+item.valueWidth+8,int(vrMenuW)-measure(statValueFont,plus));
+                        write(px,y+5,plus,blendRgb(base,RGB(255,220,150),opacity));
                     }
                 }
-            }else if(i==6){
-                write(x+16,y+5,"LEVEL DEATHS",muted);
-                SelectObject(dc,regular);
-                write(x+16,y+28,std::to_string(s.levelProgress.armed
-                    ?s.levelProgress.deaths:s.levelLiveStats.deaths),RGB(235,92,99));
-            }else{
-                const bool chosenLevel=i==5&&!s.levelProgress.armed
-                    &&s.vrHandMenu.hudRecordSelected>=0
-                    &&s.vrHandMenu.hudRecordSelected<static_cast<int>(
-                        kharvox::kCampaignMissions.size());
-                const bool lastLevel=i==5&&!s.levelProgress.armed
-                    &&!chosenLevel&&!s.lastCompletedMissionKey.empty();
-                const std::string key=s.levelProgress.armed
-                    ?s.levelProgress.verifiedMapKey
-                    :chosenLevel?kharvox::kCampaignMissions[
-                        s.vrHandMenu.hudRecordSelected].key
-                    :lastLevel?s.lastCompletedMissionKey
-                    :s.levelProgress.verifiedMapKey;
-                const auto bestRecord=i==5
-                    ?kharvox::levelFastestRunFor(s.levelRecords,key):nullptr;
-                const auto best=bestRecord?bestRecord->timeMs:0;
-                write(x+16,y+5,i==2?"CAMPAIGN TIME"
-                    :i==3?"SESSION TIME":i==4?"LEVEL TIME"
-                    :"BEST TIME",muted);
-                SelectObject(dc,regular);
-                const auto displayedTime=i==2?s.campaignRunTime.elapsedMs:
-                    i==3?s.sessionRunTime.elapsedMs:
-                    i==4?(s.levelProgress.armed
-                         ?s.levelProgress.time.elapsedMs:s.levelLiveStats.time.elapsedMs):best;
-                const auto timeText=i==5&&!best?std::string("--:--:--"):
-                    kharvox::campaignRunTimeText(displayedTime);
-                write(x+16,y+28,timeText,RGB(84,233,214));
-                // One red number with no label, immediately beside the PB
-                // time. Never substitute the separate fewest-deaths run.
-                if(i==5&&bestRecord
-                    &&bestRecord->deaths!=kharvox::kLevelDeathsUnknown){
-                    SIZE timeSize{},deathSize{};
-                    const auto deathsText=std::to_string(bestRecord->deaths);
-                    GetTextExtentPoint32A(dc,timeText.c_str(),
-                        static_cast<int>(timeText.size()),&timeSize);
-                    GetTextExtentPoint32A(dc,deathsText.c_str(),
-                        static_cast<int>(deathsText.size()),&deathSize);
-                    const int deathsX=x+16+timeSize.cx+10;
-                    if(deathsX+deathSize.cx<=x+width-10)
-                        write(deathsX,y+28,deathsText,RGB(235,92,99));
-                }
             }
+            SelectObject(dc,smallFont);
         }
         if(startNotice){
             SelectObject(dc,regular);write(startX+16,startY+7,"LEVEL RECORDING STARTED",RGB(84,233,214));
@@ -478,17 +511,19 @@ void paintVrHandMenu() {
         if(editingHud){
             SelectObject(dc,smallFont);
             write(332,335,"CLICK AND DRAG INTO POSITION",muted);
-            write(16,430,"KILLS",muted);write(363,430,"DEATHS",muted);write(710,430,"TIMERS",muted);
+            write(16,430,"DEATHS",statAccent(6));write(363,430,"KILLS",statAccent(7));write(710,430,"TIME",statAccent(4));
             for(int i=0;i<kharvox::kVrStatsItemCount;++i){
                 if(!statsVisible[i]&&m.hudDrag!=i){
                     fill(hudTrayX(i),hudTrayY(i),254,35,RGB(45,49,54));
                     write(hudTrayX(i)+10,hudTrayY(i)+5,kharvox::vrStatsLabel(i),muted);
                 }else{
-                    const int w=kharvox::campaignStatsPanelWidth(i);
-                    const int x=m.hudDrag==i?m.hudX:kharvox::statsPanelX(statsCorners[i],960,w);
-                    const int y=m.hudDrag==i?m.hudY:kharvox::statsPanelY(statsCorners[i],720,60);
-                    const auto edge=i==m.hudSelection?RGB(104,255,228):RGB(50,144,146);
-                    fill(x,y,w,2,edge);fill(x,y+58,w,2,edge);fill(x,y,2,60,edge);fill(x+w-2,y,2,60,edge);
+                    const auto& item=compactStats[i];
+                    const int x=item.x,y=item.y,w=compactWidth;
+                    if(i==m.hudSelection){
+                        const auto edge=RGB(104,255,228);
+                        fill(x,y,w,1,edge);fill(x,y+counterH-1,w,1,edge);
+                        fill(x,y,1,counterH,edge);
+                    }
                 }
             }
             fill(650,660,300,48,RGB(27,36,42));
@@ -1426,7 +1461,7 @@ void paintVrHandMenu() {
         DeleteObject(pen);DeleteObject(marker);
     }
     SelectObject(dc,previous);
-    DeleteObject(title);DeleteObject(regular);DeleteObject(smallFont);
+    DeleteObject(title);DeleteObject(regular);DeleteObject(smallFont);DeleteObject(statLabelFont);DeleteObject(statValueFont);
     // GDI's 32-bit DIB uses BGRA. Convert to straight-alpha RGBA required by
     // VK_FORMAT_R8G8B8A8_SRGB. The panel is intentionally opaque.
     GdiFlush();
@@ -1475,14 +1510,22 @@ void paintVrHandMenu() {
                     if(guideView&&guidedRun.id==18&&!guidedRun.completeAt&&x>=guideX&&x<guideX+470&&y>=guideY+guideH+6&&y<guideY+guideH+194)return 205;
                     if(startNotice&&x>=startX&&x<startX+startW&&y>=startY&&y<startY+startH)return 245;
                     if(!statsLiveView)return 0;
-                    for(int i=0;i<kharvox::kVrStatsItemCount;++i)if(statsVisible[i]||(editingHud&&m.hudDrag==i)){
-                        const int width=kharvox::campaignStatsPanelWidth(i);
-                        const int left=kharvox::statsPanelX(
-                            statsCorners[i],vrMenuW,width);
-                        const int top=kharvox::statsPanelY(
-                            statsCorners[i],vrMenuH,counterH);
-                        if(x>=left&&x<left+width&&y>=top&&y<top+counterH)
-                            return 220;
+                    for(int i=0;i<kharvox::kVrStatsItemCount;++i){
+                        const auto& item=compactStats[i];if(!item.visible)continue;
+                        const int dx=x-item.x,dy=y-item.y;
+                        if(dx<0||dy<0||dy>=counterH)continue;
+                        const int textEnd=27+item.labelWidth+item.valueWidth+item.extraWidth;
+                        // GDI text is rasterised over a constant plate colour;
+                        // preserve its opacity even beyond the fading edge.
+                        const auto base=statBackground(i==7&&layout.killStreakIndicator&&s.killStats.valid?killFlash:0.f);
+                        const bool background=src[b]==GetBValue(base)&&src[b+1]==GetGValue(base)&&src[b+2]==GetRValue(base);
+                        const bool ink=src[b]||src[b+1]||src[b+2];
+                        if(dx>=18&&dy>=4&&dy<counterH-4&&dx<textEnd&&!background&&ink)return 250;
+                        if(i==7&&layout.killStreakIndicator&&dy>=4&&dy<counterH-4&&dx>=textEnd&&dx<textEnd+130&&!background&&ink)return 235;
+                        if(dx>=compactWidth||(!ink))continue;
+                        if(dy>=counterH-8&&dx<=dy-(counterH-8))continue;
+                        const float fade=std::clamp(float(compactWidth-dx)/std::max(1.f,compactWidth*.55f),0.f,1.f);
+                        return int((dx<13?245:215)*fade+.5f);
                     }
                     return 0;
                 }())

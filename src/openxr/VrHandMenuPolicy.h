@@ -570,6 +570,8 @@ struct VrHandMenuState {
     float wheelAxisX{},wheelAxisY{};
     VrLiveSettings hudDraft{};
     int hudSelection{-1},hudDrag{-1},hudOffsetX{},hudOffsetY{},hudX{},hudY{};
+    int hudCompactWidth{kharvox::statsCompactMinWidth};
+    std::uint64_t hudCompactWidthMs{};
     // Both Gauss and Chaingun: NORMAL / ALT FIRE. The latter is a
     // generic secondary-fire grip slot, regardless of installed attachment.
     bool alternateProfile{},calibrationAlternateProfile{};
