@@ -1,0 +1,26 @@
+# RIPSHIFT: read-only Dev investigations
+
+Baseline executable DOOMx64vk.exe, 101529088 bytes, SHA256 3d8b4393649f80bdae85c19ae2c985c45ec9ac54f74ab04a18816e30ead63c21.
+
+## Kill counter
+
+Static disassembly verified the following paths (RVAs, not absolute addresses):
+- 0xB06E50 formatter: 0xB06F02 reads [r13+0x30] data; offsets 0x3C6C through 0x3D8C, 0x20 apart. Counter IDs 0x1E3..0x1EC are summed and emitted as totalKills at 0xB07001.
+- Glory total: 0xB06F76 sums 0xACC, 0x26C, 0xAEC; string reference 0xB06F96.
+- Dossier 0xBBB9C0 reads game global RVA 0x5B0F6D0, then [game+0x49FE30]; calls 0xC9F530, which selects a per-player metrics slot (0..11, stride 0xADA8). 0xC9F580 confirms data pointer at metrics+0x60+slot*stride.
+- 0xC9FAD0 is kill-registration candidate; 0xC9FC82 calls 0xCAC420. 0xCAC837 references idPlayerMetrics::TrackWeaponKillStats. These are not hooked; ABI and attribution require additional validation.
+- stat_enemies_killed 0x2238548; totalKills 0x220BC40; gloryKills 0x220BC28; headshotEnemyKills 0x220FBD8; killsbytype 0x2237710; totalareakills 0x22376F0.
+
+The DEV Kill Counter guide checks multiple exact instruction signatures before reading candidate totals. It reads only with ReadProcessMemory, checks data pointer stability and bounds, logs changed slot totals and raw buckets, and never calls native functions or writes memory. All slots are labelled attribution UNVERIFIED. Zero data and multiple readable slots are not proof of local player attribution. Headshot, species, damage cause and chainsaw classification are manual test cases, not dedicated decoded live fields yet. NEXT records candidate data, not a pass. Reload/level changes retain the active manual step. No production counter or save writes.
+
+## Body / weapon anchor
+
+Guided manual checks for glance ranges, 70–85 degree dwell, >85 degree movement, return, body turns, artificial turns, crouch, holsters, recenter, both primary hands, temporary support grip and save/cancel. The diagnostic logs head yaw/pitch, accepted physical yaw, spatial zone yaw/validity/clearance and head position during gameplay. Physical torso and shoulder positions are not measured; current spatial policy is a rigid yaw estimate. No V8 timing algorithm or calibration default changes applied. Prior proposed V8 profile for later comparison: ±75 degree clearance, 15 degree bypass; 0–70 no following, 70–85 delay 2.5s at 5→35 deg/s, >85 delay 0.15s at 90→240 deg/s; neutral recovery ±10 degrees, 0.15s, 90 deg/s. This is a proposed profile, not installed behavior.
+
+## Grab
+
+Only kick-first Dynamic Surface Offset remains selectable. Old persistent preference is ignored at load (file preserved); legacy melee and pistol activation routes disabled. Native Interaction Research remains separate; old helpers retained until verified safe to remove. No mesh or collision algorithm change.
+
+## Validation
+
+Headset testing required. Run guides individually; RECORD / NEXT records observations, SKIP indicates no test. Check logs for [KILL-COUNTER] and [BODY-ANCHOR]. Do not interpret readable memory as validated kill attribution.

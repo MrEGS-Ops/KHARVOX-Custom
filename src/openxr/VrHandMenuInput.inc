@@ -517,7 +517,7 @@ int vrMenuRayTarget(float&pixelX,float&pixelY,XrTime displayTime,bool left=false
             if(row<0||row>=static_cast<int>(list.size()))return -1;
             const int optionY=186;
             const int optionCount=list[row].developer
-                ==kharvox::VrMenuDevOption::SpatialZoneLock?4:list[row].developer==kharvox::VrMenuDevOption::GuidedTesting?5:list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch?7:list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor?4:expInline?3:list[row].mod==kharvox::VrLiveMod::Gunslinger?3:5;
+                ==kharvox::VrMenuDevOption::KillCounterResearch||list[row].developer==kharvox::VrMenuDevOption::BodyAnchorResearch?1:list[row].developer==kharvox::VrMenuDevOption::SpatialZoneLock?4:list[row].developer==kharvox::VrMenuDevOption::GuidedTesting?5:list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch?7:list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor?1:expInline?3:list[row].mod==kharvox::VrLiveMod::Gunslinger?3:5;
             const bool grappleInline=list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor;
             const bool researchInline=list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch;
             const int optionStep=researchInline?52:grappleInline?60:expInline?91:68;
@@ -1032,7 +1032,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                 return entry.developer==D::SpatialZoneLock?4:entry.developer==D::Experimental?3:
                     entry.developer==D::GuidedTesting?5:
                     entry.developer==D::NativeInteractionResearch?7:
-                    entry.developer==D::GrappleAnchor?4:1;
+                    entry.developer==D::GrappleAnchor?1:1;
             };
             const auto before=m.selectedRow;
             const int previousOptions=n>0?optionCount(rows[m.selectedRow]):0;
@@ -1177,53 +1177,19 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                     if(chosen==130){m.guidedTestingEnabled=!m.guidedTestingEnabled;m.message=m.guidedTestingEnabled?"Guided Testing ON":"Guided Testing OFF";}
                     else{m.guidedCommand=static_cast<unsigned>(chosen-130);m.message="Guide command queued; resume gameplay.";}
                     log("[GUIDED-TEST] menu "+m.message);
+                }else if((kind==D::KillCounterResearch||kind==D::BodyAnchorResearch)&&chosen==130){
+                    const unsigned group=kind==D::KillCounterResearch?17u:18u;
+                    m.manualResearchGroup=m.manualResearchGroup==group?0u:group;
+                    m.guidedTestingEnabled=true;
+                    m.guidedCommand=0;
+                    m.message=m.manualResearchGroup?"Investigator armed. Close DEV to begin.":"Investigator stopped.";
+                    log("[GUIDED-TEST] manual group="+std::to_string(m.manualResearchGroup));
                 }else if(kind==D::GrappleAnchor&&chosen==130){
-                    const auto previous=m.grappleAnchor;
-                    m.grappleAnchor.enabled=m.dynamicSurfaceOffset||!m.grappleAnchor.enabled;
-                    if(!kharvox::grappleAnchorSave(kharvox::runtimePathA(
-                        "grapple_anchor.cfg"),m.grappleAnchor)){
-                        m.grappleAnchor=previous;
-                        m.message="Grapple Anchor: UserData save failed.";
-                    }else{
-                        kharvox::queueMenuSaveCue(s.configSaveCues,true,true,GetTickCount64());
-                        if(m.grappleAnchor.enabled){m.pistolGrappleEnabled=false;m.dynamicSurfaceOffset=false;}
-                        m.message=std::string("Grapple Grab ")
-                            +(m.grappleAnchor.enabled?"ON":"OFF")
-                            +" (visual-mesh hit not yet verified)";
-                        log("[GRAPPLE-ANCHOR] "+m.message);
-                    }
-                }else if(kind==D::GrappleAnchor&&chosen==131){
-                    if(m.dynamicSurfaceOffset)m.message="Surface Offset is kick-only; melee disabled.";
-                    else if(m.pistolGrappleEnabled)m.message="Pistol Grapple has its own automatic melee.";
-                    else{
-                        m.objectMeleeActivation=!m.objectMeleeActivation;
-                        m.message=m.objectMeleeActivation?"Melee activation ON.":"Melee activation OFF.";
-                        log("[MELEE] "+m.message);
-                    }
-                }else if(kind==D::GrappleAnchor&&chosen==132){
-                    if(m.pistolGrappleEnabled){
-                        m.pistolGrappleEnabled=false;
-                        m.message="Pistol Grapple OFF.";
-                    }else{
-                        const auto previous=m.grappleAnchor;
-                        m.grappleAnchor.enabled=false;
-                        if(!kharvox::grappleAnchorSave(kharvox::runtimePathA(
-                            "grapple_anchor.cfg"),m.grappleAnchor)){
-                            m.grappleAnchor=previous;
-                            m.message="Pistol Grapple: unable to save original OFF.";
-                        }else{
-                            kharvox::queueMenuSaveCue(s.configSaveCues,true,true,GetTickCount64());
-                            m.pistolGrappleEnabled=true;m.dynamicSurfaceOffset=false;
-                            m.message="Pistol Grapple ON; original OFF.";
-                        }
-                    }
-                    log("[PISTOL-GRAPPLE] "+m.message);
-                }else if(kind==D::GrappleAnchor&&chosen==133){
                     m.dynamicSurfaceOffset=!m.dynamicSurfaceOffset;
-                    if(m.dynamicSurfaceOffset)m.pistolGrappleEnabled=false;
-                    m.message=m.dynamicSurfaceOffset
-                        ?"Dynamic Surface Offset ON; kick first, no melee."
-                        :"Dynamic Surface Offset OFF; original preference restored.";
+                    m.grappleAnchor.enabled=false;
+                    m.pistolGrappleEnabled=false;
+                    m.objectMeleeActivation=false;
+                    m.message=m.dynamicSurfaceOffset?"Kick & Grab ON; kick first, then Grip.":"Kick & Grab OFF.";
                     log("[SURFACE-GRAPPLE] "+m.message);
                 }else if(kind==D::NativeInteractionResearch){
                     const int index=chosen-130;

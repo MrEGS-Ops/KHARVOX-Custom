@@ -1,10 +1,12 @@
 // Offline, read-only guided testing. XR-thread state only. Native evidence
 // crosses threads as counters and snapshots, never as engine pointers.
 struct GuidedStep {const char* text;unsigned event;};
-struct GuidedPlan {const char* title;std::array<GuidedStep,5> steps;unsigned count;};
-enum GuidedEvent:unsigned {GuideScan,GuideMotion,GuideGrip,GuideHold,GuideRelease,GuideCollect,GuideMelee,GuideHorizontal,GuideVertical};
+struct GuidedPlan {const char* title;std::array<GuidedStep,12> steps;unsigned count;};
+enum GuidedEvent:unsigned {GuideScan,GuideMotion,GuideGrip,GuideHold,GuideRelease,GuideCollect,GuideMelee,GuideHorizontal,GuideVertical,GuideManual};
 GuidedPlan guidedPlan(unsigned id){
     using S=GuidedStep;
+    if(id==17)return {"KILL COUNTER",{{S{"Baseline: wait without killing anything; check candidate values",GuideManual},S{"Kill one demon with a normal weapon",GuideManual},S{"Kill one demon with a headshot; then another weapon / species",GuideManual},S{"Perform one Glory Kill",GuideManual},S{"Perform one chainsaw kill",GuideManual},S{"Kill one demon using an explosive barrel",GuideManual},S{"Kill multiple demons in one attack; note how many",GuideManual},S{"Observe infighting or an environmental death without player damage",GuideManual},S{"Leave an enemy alive and cross a despawn / encounter boundary if possible",GuideManual},S{"Die or reload a checkpoint; observe reset / rollback without a new kill",GuideManual},S{"Re-kill a demon after reload; then restart or change level",GuideManual}}},11};
+    if(id==18)return {"BODY / WEAPON ANCHOR",{{S{"Face forward; enable Spatial Zone Lock and recenter. Inspect both hip / wheel zones",GuideManual},S{"Keep torso still: glance left and right about 25, 45 and 60 degrees",GuideManual},S{"Glance 70-85 degrees briefly, then hold; return to neutral",GuideManual},S{"Turn beyond 85 degrees comfortably, then return; compare lag and snap",GuideManual},S{"Turn your whole body 90 and 180 degrees each way; check shoulder alignment",GuideManual},S{"Turn with the stick; walk, crouch and stand; verify zones follow correctly",GuideManual},S{"Test both hip holsters and behind-head draws, then recenter",GuideManual},S{"Calibrate right and left primary grips; test temporary support Grip preview and release",GuideManual},S{"Save with matching trigger; check normal and alternate fire and cancel preservation",GuideManual},S{"Disable Spatial Zone Lock; verify normal saved calibration is restored",GuideManual}}},10};
     if(id<5){
         const char* titles[]{"OBJECT DISCOVERY","GRAPPLE GRAB","ORIGINAL MELEE","PISTOL GRAPPLE","DYNAMIC SURFACE OFFSET"};
         if(id==2||id==3)return {titles[id],{{S{"Aim at a stationary non-explosive prop; hold Grip",GuideGrip},S{"Keep Grip held until the object attaches",GuideHold},S{"Release Grip normally",GuideRelease}}},3};
@@ -39,7 +41,7 @@ bool guidedCalibrationVisible(){
 }
 bool guidedOverlayVisible(){
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-    return (s.vrHandMenu.guidedTestingEnabled||s.vrHandMenu.researchQueueRunning)&&guidedRun.id<17
+    return (s.vrHandMenu.guidedTestingEnabled||s.vrHandMenu.researchQueueRunning)&&guidedRun.id<19
         &&(!guidedRun.completeAt||GetTickCount64()-guidedRun.completeAt<4000);
 #else
     return false;
@@ -48,13 +50,11 @@ bool guidedOverlayVisible(){
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
 unsigned guidedEnabledMask(){
     const auto& m=s.vrHandMenu;
+    if(m.manualResearchGroup==17||m.manualResearchGroup==18)return 1u<<m.manualResearchGroup;
     unsigned mask=(m.nativeResearchMask<<5)|((m.nativeResearchTestMask&8u)<<11);
     if(mask)return mask;
     if(!m.activationInvestigator){
         if(m.dynamicSurfaceOffset)mask|=1u<<4;
-        else if(m.pistolGrappleEnabled)mask|=1u<<3;
-        else if(m.objectMeleeActivation)mask|=1u<<2;
-        else if(m.grappleAnchor.enabled)mask|=1u<<1;
         else if(m.objectDiscovery.enabled)mask|=1u;
     }
     return mask;
@@ -65,9 +65,9 @@ void guidedBeginStep(const KharvoxGuidedEvidence& e,unsigned long long now){
     if(g.id>=5&&g.id<17){const unsigned group=(g.id-5)%6;g.evidenceBase=e.collect[group];}
 }
 void guidedAdvance(bool captured,const KharvoxGuidedEvidence& e,unsigned long long now){
-    auto& g=guidedRun;if(g.id>=17)return;
+    auto& g=guidedRun;if(g.id>=19)return;
     const auto plan=guidedPlan(g.id);if(g.step>=plan.count)return;
-    const char* status=captured?"DATA_RECORDED":"SKIPPED_NO_DATA";
+    const char* status=g.id>=17?(captured?"OBSERVATION_RECORDED_NOT_VALIDATED":"SKIPPED_OR_NO_DATA"):(captured?"DATA_RECORDED":"SKIPPED_NO_DATA");
     if(captured)++g.capturedSteps;else ++g.skippedSteps;
     g.previous=status;
     log("[GUIDED-TEST] group="+std::to_string(g.id)+" step="+std::to_string(g.step+1)
@@ -78,7 +78,7 @@ void guidedAdvance(bool captured,const KharvoxGuidedEvidence& e,unsigned long lo
         if(!g.capturedSteps)++g.skippedGroups;else if(g.skippedSteps)++g.partialGroups;else ++g.completedGroups;
         log("[GUIDED-TEST] end group="+std::to_string(g.id)+" captured_steps="+std::to_string(g.capturedSteps)
             +" skipped_steps="+std::to_string(g.skippedSteps)+" diagnostic_only=1");
-        if(g.id>=5&&!(g.queued&~g.finished)){
+        if(g.id>=5&&g.id<17&&!(g.queued&~g.finished)){
             g.previous="Queue complete: "+std::to_string(g.completedGroups)+" captured / "+std::to_string(g.partialGroups)+" partial / "+std::to_string(g.skippedGroups)+" no data";
             log("[GUIDED-TEST] "+g.previous);
         }
@@ -87,7 +87,7 @@ void guidedAdvance(bool captured,const KharvoxGuidedEvidence& e,unsigned long lo
 void guidedApplyResearchSelection(bool gameplay){
     auto& m=s.vrHandMenu;const auto& g=guidedRun;
     m.activeResearchMask=0;m.activeResearchTestMask=0;
-    m.researchQueueRunning=gameplay&&((g.queued&~g.finished&~31u)!=0||(g.id>=5&&g.id<17));
+    m.researchQueueRunning=gameplay&&((g.queued&~g.finished&0x1ffe0u)!=0||(g.id>=5&&g.id<17));
     if(gameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&!g.completeAt&&g.id>=5&&g.id<17){
         const unsigned bit=1u<<((g.id-5)%6);
         if(g.id<11)m.activeResearchMask=m.nativeResearchMask&bit;
@@ -99,35 +99,94 @@ void guidedApplyResearchSelection(bool gameplay){
 bool guidedResponseVisible(){
     return guidedOverlayVisible()&&!guidedRun.completeAt&&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed&&!s.objectGripCalibrating;
 }
+// Read-only diagnostic: no native calls, patches, retained engine pointers or entity scans.
+// The exact instruction bytes are from DOOMx64vk.exe SHA256
+// 3d8b4393649f80bdae85c19ae2c985c45ec9ac54f74ab04a18816e30ead63c21.
+template<class T> bool guidedReadNative(std::uintptr_t address,T& value){
+    SIZE_T bytes=0;
+    return address>=0x10000u&&ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<const void*>(address),&value,sizeof(value),&bytes)&&bytes==sizeof(value);
+}
+template<std::size_t N> bool guidedNativeSignature(std::uintptr_t base,std::uintptr_t rva,const std::array<unsigned char,N>& expected){
+    std::array<unsigned char,N> actual{};
+    return base&&guidedReadNative(base+rva,actual)&&actual==expected;
+}
+bool guidedKillSample(bool first){
+    const auto base=reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+    static const bool verified=
+        guidedNativeSignature(base,0xbbba13,std::array<unsigned char,26>{0x48,0x8b,0x05,0xb6,0x3c,0xf5,0x04,0x48,0x8b,0x91,0xb0,0x01,0x00,0x00,0x48,0x8b,0x88,0x30,0xfe,0x49,0x00,0xe8,0x03,0x3b,0x0e,0x00})&&
+        guidedNativeSignature(base,0xc9f580,std::array<unsigned char,28>{0x40,0x53,0x48,0x83,0xec,0x20,0x48,0x63,0xc2,0x48,0x69,0xd0,0xa8,0xad,0x00,0x00,0x49,0x63,0xd8,0x48,0xc1,0xe3,0x05,0x48,0x03,0x5c,0x0a,0x60})&&
+        guidedNativeSignature(base,0xb06f02,std::array<unsigned char,8>{0x49,0x8b,0x45,0x30,0x8b,0x5c,0x06,0x0c})&&
+        guidedNativeSignature(base,0xb06f64,std::array<unsigned char,18>{0xff,0xc7,0x48,0x8d,0x76,0x20,0x81,0xff,0xec,0x01,0x00,0x00,0x0f,0x8e,0x4b,0xff,0xff,0xff})&&
+        guidedNativeSignature(base,0xb06f76,std::array<unsigned char,22>{0x49,0x8b,0x45,0x30,0x8b,0x90,0xcc,0x0a,0x00,0x00,0x03,0x90,0x6c,0x02,0x00,0x00,0x03,0x90,0xec,0x0a,0x00,0x00})&&
+        guidedNativeSignature(base,0xb07001,std::array<unsigned char,7>{0x48,0x8d,0x15,0x38,0x4c,0x70,0x01});
+    if(first)log(std::string("[GUIDED-TEST] [KILL-COUNTER] signature=")+(verified?"MATCH":"MISMATCH")+" attribution=UNVERIFIED");
+    if(!verified)return false;
+    std::uintptr_t game{},metrics{};
+    if(!guidedReadNative(base+0x5b0f6d0,game)||!game||!guidedReadNative(game+0x49fe30,metrics)||!metrics)return false;
+    static std::array<std::string,12> previous{};
+    bool any=false;
+    for(unsigned slot=0;slot<12;++slot){
+        const auto address=metrics+0x60+std::uintptr_t(slot)*0xada8;
+        std::uintptr_t data{},again{};
+        std::array<std::int32_t,80> buckets{};
+        std::int32_t g1{},g2{},g3{};
+        if(!guidedReadNative(address,data)||!data||!guidedReadNative(data+0x3c6c,buckets)||
+           !guidedReadNative(data+0xacc,g1)||!guidedReadNative(data+0x26c,g2)||!guidedReadNative(data+0xaec,g3)||
+           !guidedReadNative(address,again)||again!=data){previous[slot].clear();continue;}
+        auto plausible=[](std::int32_t v){return v>=0&&v<=100000000;};
+        bool valid=plausible(g1)&&plausible(g2)&&plausible(g3);
+        std::int64_t total=0;std::string list;
+        for(unsigned i=0;i<10;++i){const auto v=buckets[i*8];valid=valid&&plausible(v);total+=v;if(i)list+=",";list+=std::to_string(v);}
+        if(!valid){previous[slot].clear();continue;}
+        any=true;
+        const auto values="slot="+std::to_string(slot)+" total_candidate="+std::to_string(total)+" glory_candidate="+std::to_string(std::int64_t(g1)+g2+g3)+" buckets="+list;
+        if(first||previous[slot]!=values)log("[GUIDED-TEST] [KILL-COUNTER] "+values+" attribution=UNVERIFIED step="+std::to_string(guidedRun.step+1));
+        previous[slot]=values;
+    }
+    if(first&&!any)log("[GUIDED-TEST] [KILL-COUNTER] no readable candidate slots");
+    return any;
+}
+bool guidedBodySample(){
+    const auto& m=s.vrHandMenu;
+    if(!s.head.valid||!s.trackingHeadPositionValid)return false;
+    log("[GUIDED-TEST] [BODY-ANCHOR] step="+std::to_string(guidedRun.step+1)+
+        " head_yaw="+std::to_string(s.head.yaw)+" accepted_physical_yaw="+std::to_string(s.acceptedPhysicalYaw)+
+        " head_pitch="+std::to_string(s.head.pitch)+" zone_yaw="+std::to_string(m.spatialFrame.yaw)+
+        " zone_valid="+std::to_string(m.spatialFrame.valid)+" zone_lock="+std::to_string(m.spatialZoneLock)+
+        " clearance="+std::to_string(m.spatialCompensationLimit)+" head_x="+std::to_string(s.trackingHeadPosition.x)+
+        " head_y="+std::to_string(s.trackingHeadPosition.y)+" head_z="+std::to_string(s.trackingHeadPosition.z)+
+        " torso=ESTIMATED_NOT_TRACKED");
+    return true;
+}
 void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObjectGripFeedback& feedback,unsigned long long generation){
     auto& g=guidedRun;auto& m=s.vrHandMenu;
     const auto now=GetTickCount64();
     const auto evidence=KharvoxCameraGuidedEvidence();
-    if(g.generation!=generation){g={};g.generation=generation;}
-    if(!m.guidedTestingEnabled&&!(m.nativeResearchMask|m.nativeResearchTestMask)){g={};g.generation=generation;m.guidedCommand=0;return;}
+    if(g.generation!=generation){if(g.id>=17&&g.id<19&&m.manualResearchGroup==g.id){log("[GUIDED-TEST] manual generation changed; preserve step");g.generation=generation;g.lastSample=0;}else{g={};g.generation=generation;}}
+    if(!m.guidedTestingEnabled&&!m.manualResearchGroup&&!(m.nativeResearchMask|m.nativeResearchTestMask)){g={};g.generation=generation;m.guidedCommand=0;return;}
     const unsigned mask=guidedEnabledMask();
     const unsigned added=mask&~g.activeMask;
     if((mask&~31u)&&!(g.activeMask&~31u)){g.completedGroups=g.partialGroups=g.skippedGroups=0;}
     g.finished&=mask;g.queued=(g.queued|added)&mask;g.activeMask=mask;
-    if(g.id<17&&!(mask&(1u<<g.id))){log("[GUIDED-TEST] cancelled group="+std::to_string(g.id)+" completed_steps="+std::to_string(g.step)+" remaining=UNASSESSED data_retained=1");g.id=99;g.completeAt=0;}
+    if(g.id<19&&!(mask&(1u<<g.id))){log("[GUIDED-TEST] cancelled group="+std::to_string(g.id)+" completed_steps="+std::to_string(g.step)+" remaining=UNASSESSED data_retained=1");g.id=99;g.completeAt=0;}
     const bool playable=gameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&!s.objectGripCalibrating;
     const auto dt=playable&&g.lastTick&&now>=g.lastTick?std::min(250ULL,now-g.lastTick):0ULL;
     g.lastTick=now;
     if(!playable)return;
-    if(g.id>=17||(g.completeAt&&now-g.completeAt>=4000)){
+    if(g.id>=19||(g.completeAt&&now-g.completeAt>=4000)){
         g.id=99;g.completeAt=0;
         unsigned pending=g.queued&~g.finished;
         if(pending){
             unsigned next=0;
             const unsigned research=pending&~31u;if(research)pending=research;
-            while(next<17&&!(pending&(1u<<next)))++next;
+            while(next<19&&!(pending&(1u<<next)))++next;
             g.id=next;g.queued&=~(1u<<next);g.step=0;g.capturedSteps=0;g.skippedSteps=0;g.previous.clear();
             guidedBeginStep(evidence,now);
-            log("[GUIDED-TEST] begin group="+std::to_string(next)+" mode="+(next>=11?"test":next>=5?"collect":"regression"));
+            log("[GUIDED-TEST] begin group="+std::to_string(next)+" mode="+(next>=17?"manual_observation":next>=11?"test":next>=5?"collect":"regression"));
         }
     }
     const unsigned command=m.guidedCommand;m.guidedCommand=0;
-    if(g.id>=17)return;
+    if(g.id>=19)return;
     const auto plan=guidedPlan(g.id);
     if(g.completeAt)return;
     const auto event=plan.steps[g.step].event;
@@ -138,7 +197,8 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
     }
     g.elapsed+=dt;
     bool observed=false;
-    if(event==GuideGrip)observed=grip;
+    if(event==GuideManual){if(!g.lastSample||now-g.lastSample>=250){const bool first=!g.lastSample;g.lastSample=now;observed=g.id==17?guidedKillSample(first):guidedBodySample();}}
+    else if(event==GuideGrip)observed=grip;
     else if(event==GuideHold)observed=held&&feedback.nativeMotionVerified;
     else if(event==GuideRelease)observed=evidence.releaseCount!=g.releaseBase;
     else if(event==GuideMelee)observed=melee&&!g.priorMelee;
@@ -164,19 +224,21 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
         g.observed=true;
         log("[GUIDED-TEST] evidence captured group="+std::to_string(g.id)+" step="+std::to_string(g.step+1));
     }
-    if(g.observed){
+    if(g.id>=17){g.previous=g.observed?"Candidate data logged; RECORD / NEXT or SKIP":"Waiting for candidate data; SKIP if unavailable";}
+    else if(g.observed){
         if(g.id==5)g.previous="Data captured | "+g.previous;
         else g.previous="Data captured; repeat or select NEXT";
     }else if(g.id!=5)g.previous="Recording; NEXT or SKIP whenever ready";
     if(command==5){
         log("[GUIDED-TEST] user_end group="+std::to_string(g.id)+" step="+std::to_string(g.step+1)
             +" current_data="+std::to_string(g.observed)+" data_retained=1");
+        if(g.id>=17){m.manualResearchGroup=0;g.finished|=g.activeMask;g.queued=0;g.id=99;g.completeAt=0;return;}
         m.nativeResearchMask=0;m.nativeResearchTestMask=0;
         m.activeResearchMask=0;m.activeResearchTestMask=0;m.researchQueueRunning=false;
         m.activationInvestigator=false;m.releaseInvestigator=false;
         g.finished|=g.activeMask;g.queued=0;g.id=99;g.completeAt=0;return;
     }
-    if(command==2||command==3)guidedAdvance(g.observed,evidence,now);
+    if(command==2||command==3)guidedAdvance(g.id>=17?(command==3&&g.observed):g.observed,evidence,now);
 
 }
 #else

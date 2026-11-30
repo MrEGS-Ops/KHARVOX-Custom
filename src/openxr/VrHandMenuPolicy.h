@@ -113,7 +113,7 @@ inline constexpr bool vrMenuGameplayTurnAllowed(VrHandMenuMode mode,VrMenuPage p
 }
 enum class VrMenuDevOption {
     None,Folder,WeaponStability,WeaponAlignment,HandFocus,
-    ControllerMonitor,Experimental,GrappleAnchor,StatsReset,LevelRecordsReset,NativeInteractionResearch,GuidedTesting,GaussTwoHandFire,SpatialZoneLock
+    ControllerMonitor,Experimental,GrappleAnchor,StatsReset,LevelRecordsReset,NativeInteractionResearch,GuidedTesting,GaussTwoHandFire,SpatialZoneLock,KillCounterResearch,BodyAnchorResearch
 };
 // Only show DEV graphics in their intended capture screens. This is a
 // display policy, not an input remap and never changes saved calibration.
@@ -593,6 +593,7 @@ struct VrHandMenuState {
     bool calibrationOriginalWeaponLeft{};
     bool nativeResearchTestPage{};
     bool guidedTestingEnabled{true};
+    unsigned manualResearchGroup{}; // 17 kill stats, 18 body/weapon anchor; session only
     unsigned guidedCommand{}; // 2 skip, 3 next, 5 end investigation
     bool nativeResearchActive() const noexcept {return (activeResearchMask|activeResearchTestMask)!=0;}
     bool activationInvestigator{}; // session-only passive native wake investigation
@@ -602,10 +603,10 @@ struct VrHandMenuState {
         return researchQueueRunning?((activeResearchMask|activeResearchTestMask)&8u)!=0:dynamicSurfaceOffset;
     }
     bool objectGrappleActive() const noexcept {
-        return !activationInvestigator&&(researchQueueRunning?((activeResearchMask|activeResearchTestMask)&8u)!=0:(dynamicSurfaceOffset||grappleAnchor.enabled||pistolGrappleEnabled));
+        return !activationInvestigator&&(researchQueueRunning?((activeResearchMask|activeResearchTestMask)&8u)!=0:dynamicSurfaceOffset);
     }
     bool objectMeleeActive() const noexcept {
-        return !researchQueueRunning&&!activationInvestigator&&!dynamicSurfaceOffset&&(objectMeleeActivation||pistolGrappleEnabled);
+        return false; // retired alternate activation variants; kick-only path is authoritative
     }
     bool objectDiscoveryActive() const noexcept {
         return researchQueueRunning||nativeResearchActive()||activationInvestigator||objectDiscovery.enabled||objectGrappleActive()||objectMeleeActive();

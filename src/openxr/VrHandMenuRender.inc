@@ -915,7 +915,7 @@ void paintVrHandMenu() {
             SelectObject(dc,smallFont);
             write(538,163,opt==D::Experimental
                 ?"OBJECT DISCOVERY MODE"
-                :opt==D::GrappleAnchor?"GRAPPLE GRAB - EXPERIMENTAL"
+                :opt==D::GrappleAnchor?"KICK & GRAB - EXPERIMENTAL"
                 :opt==D::GaussTwoHandFire?"PERSISTENT FIRE SETTING":"SESSION-ONLY DEVELOPER TOOL",muted);
             if(opt==D::SpatialZoneLock){
                 const std::array<std::string,4> labels{
@@ -958,20 +958,23 @@ void paintVrHandMenu() {
                 write(538,583,"Only the current group runs.",muted);
                 write(538,608,"Research switches reset on restart.",muted);
             }else if(opt==D::GrappleAnchor){
-                for(int i=0;i<4;++i){
-                    const int top=186+i*60;
-                    const bool active=i==5?m.releaseInvestigator:i==4?m.activationInvestigator:!m.activationInvestigator&&(i==0?(!m.dynamicSurfaceOffset&&m.grappleAnchor.enabled):
-                        i==1?(!m.dynamicSurfaceOffset&&!m.pistolGrappleEnabled&&m.objectMeleeActivation):
-                        i==2?m.pistolGrappleEnabled:m.dynamicSurfaceOffset);
-                    const bool selected=m.hovered==130+i||(m.navigation.usingStick&&m.navigation.actionIndex==i);
-                    fill(531,top,384,52,selected?RGB(52,83,99):RGB(39,49,63));
-                    write(548,top+6,i==0?"GRAPPLE GRAB":i==1?"ORIGINAL MELEE":i==2?"PISTOL GRAPPLE":i==3?"DYNAMIC SURFACE OFFSET":i==4?"ACTIVATION INVESTIGATOR":"RELEASE INVESTIGATOR",white);
-                    write(843,top+8,active?"ON":"OFF",active?RGB(128,255,177):muted);
-                    write(548,top+27,i==0?"Original grab path":i==1?"Wake props (original only)":i==2?"Hidden pistol / left-hand melee":i==3?"Kick first / bounds contact":i==4?"Weapon hand melee; read-only":"Grab / release; read-only",muted);
-                }
-                write(538,550,m.activationInvestigator?"Investigator pauses all grabbing.":"Only one grab variant. Reach 2 m.",white);
-                write(538,588,"Surface/Pistol/Investigator: session only.",muted);
-            }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting){
+                const bool hot=m.hovered==130||(m.navigation.usingStick&&m.navigation.actionIndex==0);
+                fill(531,186,384,52,hot?RGB(52,83,99):RGB(39,49,63));
+                write(548,192,"KICK & GRAB",white);
+                write(843,194,m.dynamicSurfaceOffset?"ON":"OFF",m.dynamicSurfaceOffset?RGB(128,255,177):muted);
+                write(548,215,"Kick first / hold Grip / 2 m",muted);
+                write(538,272,"Only the kick-only surface path remains.",white);
+                write(538,310,"Native research stays separate.",muted);
+                write(538,348,"Session only. Original profiles preserved.",muted);
+            }else if(opt==D::KillCounterResearch||opt==D::BodyAnchorResearch){
+                const unsigned group=opt==D::KillCounterResearch?17u:18u;
+                const bool active=m.manualResearchGroup==group;
+                fill(531,186,384,58,m.hovered==130?RGB(52,83,99):RGB(39,49,63));
+                write(548,204,active?"STOP INVESTIGATOR":"START INVESTIGATOR",white);
+                write(538,288,"Close DEV to run the guided steps.",muted);
+                write(538,326,"Read-only samples; no automatic pass.",muted);
+                write(538,364,"NEXT records; SKIP leaves untested.",muted);
+            }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch){
                 fill(531,186,384,58,m.hovered==130
                     ?RGB(52,83,99):RGB(39,49,63));
                 write(548,204,opt==D::WeaponStability
@@ -1020,7 +1023,7 @@ void paintVrHandMenu() {
                     cfg.grabReachLaserEnabled?RGB(128,255,177):white);
                 write(548,416,"A / TRIGGER: TOGGLE",muted);
                 write(538,480,"Fixed grab reach: 2 metres.",white);
-                write(538,562,"Melee activation is under Grapple Grab.",muted);
+                write(538,562,"Kick & Grab is the only grab mode.",muted);
                 const unsigned discoverySource=KharvoxCameraObjectDiscoverySourceMode();
                 write(538,620,!m.objectDiscoveryActive()?"SCANNER: OFF":
                     discoverySource==2?"SCANNER: ACTIVE":"SCANNER: UNAVAILABLE",
@@ -1032,7 +1035,7 @@ void paintVrHandMenu() {
             }else if(opt==D::StatsReset){
                 write(538,305,"Separate resets for all three Stats.",muted);
                 write(538,348,"Each requires a second confirmation.",muted);
-            }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting){
+            }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch){
                 write(538,332,"Enabled tools only show in the matching",muted);
                 write(538,361,"calibration screen.",muted);
             }
@@ -1214,9 +1217,9 @@ void paintVrHandMenu() {
         fill(guideX,guideY,guideW,guideH,RGB(12,17,22));
         fill(guideX,guideY,4,guideH,RGB(55,209,214));
         SelectObject(dc,smallFont);
-        const std::string phase=g.id>=11?"TEST":g.id>=5?"COLLECT":"REGRESSION";
+        const std::string phase=g.id>=17?"OBSERVE":g.id>=11?"TEST":g.id>=5?"COLLECT":"REGRESSION";
         unsigned total=0,done=0;for(unsigned bit=5;bit<17;++bit){if(g.activeMask&(1u<<bit))++total;if(g.finished&(1u<<bit))++done;}
-        const std::string queue=g.id>=5?"  ["+std::to_string(std::min(total,done+(g.completeAt?0u:1u)))+"/"+std::to_string(total)+"]":"";
+        const std::string queue=g.id>=5&&g.id<17?"  ["+std::to_string(std::min(total,done+(g.completeAt?0u:1u)))+"/"+std::to_string(total)+"]":"";
         wrap(guideX+14,guideY+5,guideW-28,38,std::string(plan.title)+" / "+phase+queue+"  "+std::to_string(std::min(g.step+1,plan.count))+"/"+std::to_string(plan.count),RGB(84,233,214));
         const std::string& previous=g.previous;
         if(!previous.empty())wrap(guideX+14,guideY+46,guideW-28,46,previous,
@@ -1226,7 +1229,7 @@ void paintVrHandMenu() {
         fill(guideX+12,guideY+176,guideW-24,3,RGB(58,70,79));
         fill(guideX+12,guideY+176,static_cast<int>((guideW-24)*g.step/plan.count),3,RGB(55,209,214));
         if(guidedResponseVisible()){
-            const char* names[]{"NEXT","SKIP","END INVESTIGATION"};
+            const char* names[]{g.id>=17?"RECORD / NEXT":"NEXT","SKIP","END INVESTIGATION"};
             for(int j=0;j<3;++j){
                 const int bx=guideX+12+j*guideButtonStep;
                 fill(bx,guideY+guideButtonY,guideButtonW,guideButtonH,guidedHover==j?RGB(45,101,112):RGB(35,43,52));

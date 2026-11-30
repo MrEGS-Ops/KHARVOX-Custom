@@ -32,9 +32,11 @@ std::vector<VrLiveMenuEntry> activeVrMenuEntries(){
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
         rows.push_back({"Experimental Features",VrLiveMod::Other,
             s.vrHandMenu.objectDiscovery.enabled,D::Experimental});
-        rows.push_back({"Grapple Grab",VrLiveMod::Other,
+        rows.push_back({"Kick & Grab",VrLiveMod::Other,
             s.vrHandMenu.objectGrappleActive()||s.vrHandMenu.objectMeleeActive(),D::GrappleAnchor});
         rows.push_back({"Native Interaction Research Suite",VrLiveMod::Other,s.vrHandMenu.nativeResearchActive(),D::NativeInteractionResearch});
+        rows.push_back({"Kill Counter",VrLiveMod::Other,s.vrHandMenu.manualResearchGroup==17,D::KillCounterResearch});
+        rows.push_back({"Body / Weapon Anchor Tests",VrLiveMod::Other,s.vrHandMenu.manualResearchGroup==18,D::BodyAnchorResearch});
 #endif
         rows.push_back({"Guided Instructions",VrLiveMod::Other,s.vrHandMenu.guidedTestingEnabled,D::GuidedTesting});
         return rows;
@@ -167,20 +169,16 @@ VrLiveModOverview vrDevOptionOverview(kharvox::VrMenuDevOption option){
             "Activation uses weapon hand; pauses grab.",
             "Held movement auto-enables kick-only grab.",
             "Read-only comparison tests."}}};
-        case D::GrappleAnchor:return {{{
-            "Grip to pick up movable props.",
-            "Melee activation wakes stationary props.",
-            "Grab and melee eligibility: 2 metres.",
-            "Discovery and laser enable automatically.",
-            "Grapple contact remains estimated.",
-            "Surface Offset: kick only; choose one variant."}}};
+        case D::GrappleAnchor:return {{{"Kick a movable prop, then hold Grip.","Fixed 2 metre reach; no automatic melee.","Discovery and laser enable automatically.","Surface contact remains estimated.","Other grab variants retired from DEV.","Native research remains separate."}}};
+        case D::KillCounterResearch:return {{{"Read-only native kill-stat candidates.","Weapon, glory, chainsaw, barrel and multi-kills.","Check attribution, despawn and reload.","Candidate totals logged; not a production HUD.","NEXT records an observation, not a pass.","Close DEV to begin."}}};
+        case D::BodyAnchorResearch:return {{{"Compare head, body estimate and zone yaw.","Test shoulder/hip alignment and calibration.","Glances, body turns, crouch and recenter.","Both hands and temporary support anchors.","No new body tracking algorithm applied.","Close DEV to begin."}}};
         case D::Experimental:return {{{
             "Enable read-only native object observation.",
             "Scan radius: 1-50 m (default 5 m).",
             "Grab reach: fixed 2 metres.",
             "Adjust scan radius with pointer or A.",
             "Nearby rings/calibration still being developed.",
-            "Melee activation is under Grapple Grab."}}};
+            "Kick & Grab is the only grab mode."}}};
         default:return {{{"Select a developer tool.","","","","",""}}};
     }
 }
