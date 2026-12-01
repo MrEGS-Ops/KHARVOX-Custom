@@ -124,7 +124,7 @@ public static class KharvoxPhysicsInspector2026 {
                 Rva=ReadInt(b,o+12),Size=ReadInt(b,o+16),Raw=ReadInt(b,o+20)});
         }
         var output=new StringBuilder();
-        output.AppendLine("RIPSHIFT DOOM NATIVE PHYSICS - DEEP CODE WINDOWS v2 - READ ONLY");
+        output.AppendLine("RIPSHIFT DOOM NATIVE PHYSICS - COLLIDER / CONTACT / CONSTRAINT LEADS - READ ONLY");
         output.AppendLine("Game executable bytes: "+b.Length);
         output.AppendLine("PE sections: "+ss.Count);
         output.AppendLine("PE image base: 0x"+imageBase.ToString("X"));
@@ -140,7 +140,12 @@ public static class KharvoxPhysicsInspector2026 {
         output.AppendLine("Call target is a request queue, NOT a proven physics hit accessor.");
         string[] names={"g_dragEntity","idDragEntity","idPhysics_RigidBody3DOF",
             "idPhysics_RigidBody","idProp_Moveable","idProp2",
-            "physicsAttributes","isStatic","ApplyImpulse","AddForce"};
+            "physicsAttributes","isStatic","ApplyImpulse","AddForce",
+            "idClipModel","idClip","idTraceModel","idPhysics_Player","idEntityPhysicsCallbacks",
+            "idForce_Drag","idForce_Spring","idPhysics_AF","idAFConstraint",
+            "SetClipModel","SetClipBox","SetClipMask","SetContents","DisableClip","EnableClip",
+            "LinkClip","UnlinkClip","Contact","Collide","EvaluateContacts","GetContacts",
+            "SetLinearVelocity","SetAngularVelocity","Activate","SetOrigin","SetAxis"};
         foreach(string name in names) {
             output.AppendLine("NATIVE STRING: "+name);
             var matches=FindString(b,name);
@@ -165,7 +170,8 @@ public static class KharvoxPhysicsInspector2026 {
         output.AppendLine();
         output.AppendLine("FOCUSED NATIVE CALLSITE WINDOWS");
         int[] pivots={0xd48abf,0xd48b30,0x1637ce0,0xd48938,
-            0x122136,0x1b4224,0x1344d54,0x1cdb34,0x13c2374};
+            0x122136,0x1b4224,0x1344d54,0x1cdb34,0x13c2374,
+            0x179d350,0x179d360,0x179a8f0,0x179a958,0x179aa70};
         foreach(int pivot in pivots)
             AppendCodeWindow(output,b,ss,pivot,96,192);
         output.AppendLine();

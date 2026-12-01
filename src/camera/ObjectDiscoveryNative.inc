@@ -733,6 +733,85 @@ void objectMeleeActivationTick(const ObjectDiscoveryGripFrame& in,
     p.motionLogged=true;
 }
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
+// Read-only native physics method inventory. Deduplicate across prop, clip,
+// callback and player tables. PE unwind entries delimit non-leaf methods;
+// leaf/thunk samples are explicitly marked as windows, never assumed ABIs.
+struct PhysicsCodeInventory {
+    std::uintptr_t image{};
+    std::array<std::uintptr_t,12> tables{};
+    std::array<std::uintptr_t,384> methods{};
+    unsigned tableCount{},methodCount{};
+};
+PhysicsCodeInventory physicsCodeInventory{};
+bool physicsMethodExtent(const ObjectDiscoveryNativeRecord& item,std::uintptr_t fn,
+    std::size_t& length,bool& exact){
+    exact=false;length=32;
+    if(!geometryInImage(item,fn)||!executableMemory(reinterpret_cast<const void*>(fn)))return false;
+    IMAGE_DOS_HEADER dos{};IMAGE_NT_HEADERS64 nt{};
+    if(!geometryRead(item.imageBase,&dos,sizeof(dos))||dos.e_magic!=IMAGE_DOS_SIGNATURE
+        ||dos.e_lfanew<=0||std::uintptr_t(dos.e_lfanew)>item.imageSize
+        ||sizeof(nt)>item.imageSize-std::uintptr_t(dos.e_lfanew)
+        ||!geometryRead(item.imageBase+dos.e_lfanew,&nt,sizeof(nt))
+        ||nt.Signature!=IMAGE_NT_SIGNATURE||nt.OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR64_MAGIC)
+        return false;
+    const auto dir=nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+    struct Entry {std::uint32_t begin,end,unwind;};
+    if(dir.VirtualAddress&&dir.VirtualAddress<item.imageSize&&dir.Size<=item.imageSize-dir.VirtualAddress){
+        std::size_t lo=0,hi=dir.Size/sizeof(Entry);
+        const auto rva=fn-item.imageBase;
+        while(lo<hi){
+            const auto mid=lo+(hi-lo)/2;Entry e{};
+            if(!geometryRead(item.imageBase+dir.VirtualAddress+mid*sizeof(e),&e,sizeof(e)))break;
+            if(rva<e.begin)hi=mid;
+            else if(rva>=e.end)lo=mid+1;
+            else{
+                if(e.end>rva&&e.end<=item.imageSize){
+                    length=std::min<std::size_t>(e.end-rva,1024u);
+                    exact=rva==e.begin&&length==e.end-rva;
+                }
+                break;
+            }
+        }
+    }
+    length=std::min<std::size_t>(length,item.imageSize-(fn-item.imageBase));
+    return length!=0;
+}
+bool physicsInventoryTable(const ObjectDiscoveryNativeRecord& item,const char* role,
+    std::uintptr_t object,std::uintptr_t expectedTable=0){
+    std::uintptr_t table{};
+    if(!geometryRead(object,&table,8)||!geometryInImage(item,table)
+        ||(expectedTable&&table!=expectedTable))return false;
+    auto& cache=physicsCodeInventory;
+    if(cache.image!=item.imageBase){cache={};cache.image=item.imageBase;}
+    if(std::find(cache.tables.begin(),cache.tables.begin()+cache.tableCount,table)
+        !=cache.tables.begin()+cache.tableCount)return true;
+    if(cache.tableCount>=cache.tables.size())return false;
+    const auto type=geometryType(item,object);
+    if(type.empty())return false;
+    cache.tables[cache.tableCount++]=table;
+    std::ostringstream map;map<<"[PHYSICS-ABI] TABLE role="<<role<<" class="<<type
+        <<" rva="<<geometryHex(table-item.imageBase);
+    for(unsigned slot=0;slot<96;++slot){
+        std::uintptr_t fn{};
+        if(!geometryRead(table+slot*8,&fn,8)||!geometryInImage(item,fn)
+            ||!executableMemory(reinterpret_cast<const void*>(fn)))break;
+        map<<" "<<slot<<":"<<geometryHex(fn-item.imageBase);
+        if(cache.methodCount>=cache.methods.size()
+            ||std::find(cache.methods.begin(),cache.methods.begin()+cache.methodCount,fn)
+                !=cache.methods.begin()+cache.methodCount)continue;
+        std::size_t size{};bool exact{};
+        if(!physicsMethodExtent(item,fn,size,exact))continue;
+        std::array<unsigned char,1024> code{};
+        if(!geometryRead(fn,code.data(),size))continue;
+        cache.methods[cache.methodCount++]=fn;
+        std::ostringstream dump;dump<<std::hex<<std::setfill('0');
+        for(std::size_t n=0;n<size;++n)dump<<std::setw(2)<<unsigned(code[n]);
+        log("[PHYSICS-ABI] CODE rva="+geometryHex(fn-item.imageBase)
+            +" extent="+(exact?"UNWIND_COMPLETE":"BOUNDED_WINDOW")
+            +" bytes="+dump.str());
+    }
+    log(map.str());return true;
+}
 void nativeResearchObserve(const ObjectDiscoveryGripFrame& in,bool valid,unsigned long long now,unsigned long long generation){
     const unsigned mask=in.researchMask|in.researchTestMask;
     static unsigned long long last{};
@@ -762,57 +841,39 @@ void nativeResearchObserve(const ObjectDiscoveryGripFrame& in,bool valid,unsigne
                 float worldBounds[6]{};const bool worldRead=worldOk&&geometryRead(world+0x18,worldBounds,24);
                 log("[NATIVE-RESEARCH] collision handle="+std::to_string(target->handle)+" clip="+geometryHex(clip)+" local_bounds="+geometryFloats(bounds,6)
                     +" world_clip="+geometryHex(world)+" world_bounds_valid="+std::to_string(worldRead)+" world_bounds="+geometryFloats(worldBounds,6));
-                // Existing explicit collision investigator: capture actual method bytes
-                // once per executable, rather than repeatedly collecting the same
-                // vtable addresses. This is read-only; no collider edits or native calls.
-                static std::uintptr_t lastCollisionCodeImage{};
-                if(lastCollisionCodeImage!=target->imageBase){
-                    std::uintptr_t table{};
-                    if(geometryRead(bp,&table,8)&&table==target->imageBase+0x2874190){
-                        lastCollisionCodeImage=target->imageBase;
-                        std::array<std::uintptr_t,96> seen{};unsigned count=0;
-                        for(unsigned slot=0;slot<96;++slot){
-                            std::uintptr_t fn{};
-                            if(!geometryRead(table+slot*8,&fn,8)||!geometryInImage(*target,fn)
-                                ||!executableMemory(reinterpret_cast<const void*>(fn)))break;
-                            if(std::find(seen.begin(),seen.begin()+count,fn)!=seen.begin()+count)continue;
-                            seen[count++]=fn;
-                            std::array<unsigned char,256> code{};
-                            size_t size=code.size();
-                            if(!geometryRead(fn,code.data(),size)){
-                                size=64;if(!geometryRead(fn,code.data(),size))continue;
-                            }
-                            std::ostringstream dump;dump<<std::hex<<std::setfill('0');
-                            for(size_t n=0;n<size;++n)dump<<std::setw(2)<<unsigned(code[n]);
-                            log("[COLLIDER-NATIVE-CODE] slot="+std::to_string(slot)
-                                +" rva="+geometryHex(fn-target->imageBase)+" bytes="+dump.str());
+                // Replace the old repeated vtable dumps with a shared method
+                // inventory. Only explicit collision research invokes it.
+                const bool bodyTable=physicsInventoryTable(*target,"RIGID_BODY",bp,target->bodyVtable);
+                const bool clipTable=physicsInventoryTable(*target,"PROP_CLIP",clip);
+                if(worldOk)physicsInventoryTable(*target,"WORLD_CLIP",world);
+                const auto player=playerPhysicsOwner.load(std::memory_order_acquire);
+                const auto presentNow=cameraPresentSerial.load(std::memory_order_acquire);
+                const auto playerCapture=playerPhysicsCapturePresent.load(std::memory_order_acquire);
+                if(player&&playerCapture&&presentNow>=playerCapture&&presentNow-playerCapture<=2
+                    &&player==playerPhysicsOwner.load(std::memory_order_acquire))
+                    physicsInventoryTable(*target,"PLAYER_PHYSICS",player+0x14e58,target->imageBase+0x28589b0);
+                // Follow only RTTI-confirmed physics/collision/constraint pointers
+                // from the already verified prop and clip. No speculative calls.
+                static unsigned sampledHandle{};static unsigned long long sampledGeneration{};
+                if(sampledHandle!=target->handle||sampledGeneration!=generation){
+                    sampledHandle=target->handle;sampledGeneration=generation;
+                    const auto links=[&](const char* role,std::uintptr_t object,unsigned extent){
+                        for(unsigned off=8;off+8<=extent;off+=8){
+                            std::uintptr_t ptr{};
+                            if(!geometryRead(object+off,&ptr,8)||!ptr||ptr==object)continue;
+                            const auto type=geometryType(*target,ptr);
+                            if(type.find("idClip")==std::string::npos&&type.find("Physics")==std::string::npos
+                                &&type.find("Collision")==std::string::npos&&type.find("Constraint")==std::string::npos
+                                &&type.find("Force")==std::string::npos)continue;
+                            log(std::string("[PHYSICS-ABI] LINK role=")+role+" off="+geometryHex(off)
+                                +" class="+type+" ptr="+geometryHex(ptr));
+                            physicsInventoryTable(*target,type.c_str(),ptr);
                         }
-                        log("[COLLIDER-NATIVE-CODE] complete; inspect clip enable/disable, shape and bounds update paths");
-                    }
-                }
-                // Capture real clip metadata and executable candidate entry points for
-                // offline identification; never call an unknown native query ABI.
-                static unsigned lastClipHandle{};static unsigned long long lastClipGen{};
-                if(lastClipHandle!=target->handle||lastClipGen!=generation){
-                    lastClipHandle=target->handle;lastClipGen=generation;
-                    std::ostringstream raw;raw<<std::hex<<std::setfill('0');
-                    for(auto ch:bytes)raw<<std::setw(2)<<static_cast<unsigned>(ch);
-                    log("[NATIVE-RESEARCH] CLIP_LAYOUT handle="+std::to_string(target->handle)+" bytes="+raw.str());
-                    const auto slots=[&](const char* name,std::uintptr_t object){
-                        std::uintptr_t table{};
-                        if(!geometryRead(object,&table,8)||!geometryInImage(*target,table))return;
-                        std::ostringstream out;out<<"[NATIVE-RESEARCH] QUERY_CANDIDATES "<<name<<" vtable="<<geometryHex(table-target->imageBase);
-                        for(unsigned j=0;j<96;++j){std::uintptr_t fn{};
-                            if(!geometryRead(table+j*8,&fn,8)||!geometryInImage(*target,fn)||!executableMemory(reinterpret_cast<const void*>(fn)))break;
-                            out<<" "<<j<<":"<<geometryHex(fn-target->imageBase);
-                        }
-                        log(out.str());
                     };
-                    slots("PROP_CLIP",clip);slots("RIGID_BODY",bp);
-                    if(worldOk)slots("WORLD_CLIP",world);
-                    const auto player=playerPhysicsOwner.load(std::memory_order_acquire);
-                    if(player)slots("PLAYER_PHYSICS",player+0x14e58);
+                    links("PROP_CLIP",clip,0xb8);links("RIGID_BODY",bp,0x300);
                 }
+                if(bodyTable&&clipTable)
+                    log("[PHYSICS-ABI] collider tables sampled; method semantics NOT VERIFIED");
                 kharvox::GrappleRayAnchor hit{};
                 const bool boundsHit=kharvox::grappleSurfaceBoundsHit(in.rayOrigin,in.aim,origin,axis,bounds,in.reachUnits,hit);
                 bool boundsOk=true;float poseError=0.f;
