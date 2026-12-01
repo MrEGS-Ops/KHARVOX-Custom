@@ -9463,10 +9463,30 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
         sceneLaser={{laserOrigin.x,laserOrigin.y,laserOrigin.z},
             {rotation.x,rotation.y,rotation.z,rotation.w},true};
     }
-    // Gameplay kick/grab has no visible beam. Keep the shared menu pointer.
+    // Optional alignment beam uses the same fist-local ray as native grabbing.
     kharvox::hands::HandPose grabReachLaser{};
     float grabReachLaserMetres{};
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
+    if(!menuAimRay.valid&&!menuOwnsLaser&&s.vrHandMenu.objectGrabLaserActive()
+        &&handGameplayActive&&!controllerOnlyLocked.load(std::memory_order_acquire)
+        &&(!aerSourceMode||aerSourceQualified)){
+        const bool right=s.weaponHandLeft;
+        const auto& sourceGrip=right?integratedRightHandPose:integratedLeftHandPose;
+        const auto& liveGrip=right?s.rightGripController:s.leftGripController;
+        if(sourceGrip.valid&&liveGrip.valid&&liveGrip.positionTracked){
+            std::array<float,3> origin{0.f,0.f,-.06f},direction{0.f,0.f,-1.f};
+            s.handRenderer.fistGrabRay(!right,origin,direction);
+            const XrQuaternionf q{sourceGrip.orientation[0],sourceGrip.orientation[1],
+                sourceGrip.orientation[2],sourceGrip.orientation[3]};
+            const auto offset=rotateVector(q,{origin[0],origin[1],origin[2]});
+            const auto forward=normalizeVector(rotateVector(q,{direction[0],direction[1],direction[2]}));
+            const auto up=std::fabs(forward.y)>.9f?XrVector3f{1,0,0}:XrVector3f{0,1,0};
+            const auto rotation=quaternionFromForwardUp(forward,up);
+            grabReachLaser={{sourceGrip.position[0]+offset.x,sourceGrip.position[1]+offset.y,
+                sourceGrip.position[2]+offset.z},{rotation.x,rotation.y,rotation.z,rotation.w},true};
+            grabReachLaserMetres=kharvox::kObjectDiscoveryGrabReachM;
+        }
+    }
     if(menuAimRay.valid&&handGameplayActive){grabReachLaser=menuAimRay;grabReachLaserMetres=menuAimRayMetres;}
 #endif
     // Experimental object markers use a last-pass depth-independent overlay;

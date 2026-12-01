@@ -8,11 +8,6 @@ GuidedPlan guidedPlan(unsigned id){
     if(id==17)return {"KILL COUNTER / REMAINING CHECKS",{{S{"Allow infighting or environmental death with NO player damage. Record even if count stays unchanged.",GuideManual},S{"Leave a living enemy behind; cross a despawn boundary WITHOUT reloading or killing.",GuideManual},S{"Die or reload a checkpoint. Do not kill until stable gameplay returns.",GuideManual},S{"Kill one previously killed demon after reload; verify the delta.",GuideManual},S{"Restart the mission or enter the next mission without another kill; record the reset.",GuideManual}}},5};
     if(id==18&&s.vrHandMenu.anchorFreePlay)return {"ANCHOR FREE PLAY",{{S{"Fight normally. Mark an issue if a draw feels wrong; finish when ready.",GuideManual}}},1};
     if(id==18)return {"BODY / WEAPON ANCHOR",{{S{"Stand normally, feet and shoulders facing forward. Look straight ahead until the double buzz.",GuideManual},S{"HEAD ONLY: keep feet, hips and shoulders still. Follow left 25 deg, centre, right 25 deg, centre cues.",GuideManual},S{"HEAD ONLY: shoulders and feet still. Follow the 45 deg cues.",GuideManual},S{"HEAD ONLY: shoulders and feet still. Follow the 60 deg cues.",GuideManual},S{"HEAD ONLY: turn left 77 deg, hold 3 seconds, then centre. Do not rotate your body.",GuideManual},S{"HEAD ONLY: turn right near 88 deg only if comfortable, then return. SKIP if uncomfortable.",GuideManual},S{"WHOLE BODY: turn feet, hips, shoulders and head together 60 deg left; return together.",GuideManual},S{"STICK ONLY: keep head, shoulders and feet still. Turn using right thumbstick, then RECORD.",GuideManual},S{"CROUCH ONLY: face forward, lower your body, then stand again.",GuideManual},S{"Fight normally. Draw and holster both sides and use the wheel; then RECORD.",GuideManual}}},10};
-    if(id<5){
-        const char* titles[]{"OBJECT DISCOVERY","GRAPPLE GRAB","ORIGINAL MELEE","PISTOL GRAPPLE","DYNAMIC SURFACE OFFSET"};
-        if(id==2||id==3)return {titles[id],{{S{"Aim at a stationary non-explosive prop; hold Grip",GuideGrip},S{"Keep Grip held until the object attaches",GuideHold},S{"Release Grip normally",GuideRelease}}},3};
-        return {titles[id],{{S{"Look around until nearby objects are discovered",GuideScan},S{"Kick a nearby non-explosive prop",GuideMotion},S{"Aim and hold Grip until the object attaches",GuideHold},S{"Release Grip normally",GuideRelease}}},4};
-    }
     const unsigned group=(id-5)%6;
     const char* titles[]{"MESH / SURFACE RAY","COLLISION / STATIC WORLD","ACTIVATION / CALLBACK","HELD OBJECT / MOVEMENT","PLAYER MOVEMENT","NATIVE LEDGE CHECKS"};
     const char* actions[]{"Aim support hand at a prop; hold Grip","Aim support hand at a prop face; hold Grip","Aim weapon hand at stationary prop; melee normally","Kick a non-explosive prop; grab and walk with it","Walk, strafe and jump; try a solid wall","Perform a normal native jump and mantle"};
@@ -65,7 +60,7 @@ bool guidedCalibrationVisible(){
 }
 bool guidedOverlayVisible(){
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-    return (s.vrHandMenu.allInvestigations||s.vrHandMenu.guidedTestingEnabled||s.vrHandMenu.researchQueueRunning)&&guidedRun.id<19
+    return (s.vrHandMenu.allInvestigations||s.vrHandMenu.manualResearchGroup||s.vrHandMenu.researchQueueRunning)&&guidedRun.id>=5&&guidedRun.id<19
         &&(!guidedRun.completeAt||GetTickCount64()-guidedRun.completeAt<4000);
 #else
     return false;
@@ -112,13 +107,7 @@ unsigned guidedEnabledMask(){
     const auto& m=s.vrHandMenu;
     if(m.allInvestigations)return allInvestigationMask;
     if(m.manualResearchGroup==17||m.manualResearchGroup==18)return 1u<<m.manualResearchGroup;
-    unsigned mask=(m.nativeResearchMask<<5)|((m.nativeResearchTestMask&8u)<<11);
-    if(mask)return mask;
-    if(m.guidedTestingEnabled&&!m.activationInvestigator){
-        if(m.dynamicSurfaceOffset)mask|=1u<<4;
-        else if(m.objectDiscovery.enabled)mask|=1u;
-    }
-    return mask;
+    return (m.nativeResearchMask<<5)|((m.nativeResearchTestMask&8u)<<11);
 }
 void guidedBeginStep(const KharvoxGuidedEvidence& e,unsigned long long now){
     auto& g=guidedRun;
@@ -349,7 +338,7 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
             log("[GUIDED-TEST] master generation changed; queue progress retained");
         }else if(g.id>=17&&g.id<19&&m.manualResearchGroup==g.id){log("[GUIDED-TEST] manual generation changed; preserve step");g.generation=generation;g.generationChanged=true;g.lastSample=0;g.sampleAt=0;}else{g={};g.generation=generation;}
     }
-    if(!m.allInvestigations&&!m.guidedTestingEnabled&&!m.manualResearchGroup&&!(m.nativeResearchMask|m.nativeResearchTestMask)){g={};g.generation=generation;m.guidedCommand=0;return;}
+    if(!m.allInvestigations&&!m.manualResearchGroup&&!(m.nativeResearchMask|m.nativeResearchTestMask)){g={};g.generation=generation;m.guidedCommand=0;return;}
     const unsigned mask=guidedEnabledMask();
     const unsigned added=mask&~g.activeMask;
     if((mask&~31u)&&!(g.activeMask&~31u)){g.completedGroups=g.partialGroups=g.skippedGroups=0;}

@@ -595,7 +595,7 @@ struct VrHandMenuState {
     unsigned weaponCalibrationStage{}; // 0 none, 1 right primary, 2 left support, 3 offer, 4 left primary, 5 right support
     bool calibrationOriginalWeaponLeft{};
     bool nativeResearchTestPage{};
-    bool guidedTestingEnabled{true};
+    bool guidedTestingEnabled{false};
     bool allInvestigations{}; // session-only master guided queue
     unsigned manualResearchGroup{}; // 17 kill stats, 18 body/weapon anchor; session only
     unsigned anchorCalibrationEvents{},anchorHipEvents{},anchorWheelEvents{};
@@ -622,7 +622,7 @@ struct VrHandMenuState {
         return researchQueueRunning||nativeResearchActive()||activationInvestigator||objectDiscovery.enabled||objectGrappleActive()||objectMeleeActive();
     }
     bool objectGrabLaserActive() const noexcept {
-        return objectDiscoveryActive()&&(nativeResearchActive()||activationInvestigator||objectDiscovery.grabReachLaserEnabled||objectGrappleActive()||objectMeleeActive());
+        return objectGrappleActive()&&objectDiscovery.grabReachLaserEnabled;
     }
     bool recoilReturnToDev{};
     std::uint64_t confirmDeathResetUntilMs{}; // explicit second A/trigger press

@@ -1118,9 +1118,12 @@ void paintVrHandMenu() {
                 write(548,192,"KICK & GRAB",white);
                 write(843,194,m.dynamicSurfaceOffset?"ON":"OFF",m.dynamicSurfaceOffset?RGB(128,255,177):muted);
                 write(548,215,"Kick first / hold Grip / 2 m",muted);
-                write(538,272,"Only the kick-only surface path remains.",white);
-                write(538,310,"Native research stays separate.",muted);
-                write(538,348,"Session only. Original profiles preserved.",muted);
+                const bool laserHot=m.hovered==131||(m.navigation.usingStick&&m.navigation.actionIndex==1);
+                fill(531,246,384,52,laserHot?RGB(52,83,99):RGB(39,49,63));
+                write(548,252,"GRAB LASER",white);
+                write(843,254,m.objectDiscovery.grabReachLaserEnabled?"ON":"OFF",m.objectDiscovery.grabReachLaserEnabled?RGB(128,255,177):muted);
+                write(548,275,"Glove alignment / visual only",muted);
+                write(538,330,"Native research stays separate.",muted);
             }else if(opt==D::MissionRestartResearch){
                 fill(531,186,384,58,m.hovered==130?RGB(52,83,99):RGB(39,49,63));
                 write(548,204,s.restartTrialPhase?"STOP INVESTIGATOR":"START INVESTIGATOR",white);
