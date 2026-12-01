@@ -79,13 +79,13 @@ std::string readCandidateMapString(std::uintptr_t address){
     return value;
 }
 int readCurrentNativeMission(std::string* rawIdentity=nullptr){
-    if(!nativeKillSignatureVerified())return -1;
+    if(!nativeKillSignatureVerified()){if(rawIdentity)*rawIdentity="kill-signature-mismatch";return -1;}
     const auto base=reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));std::uintptr_t game{},again{};
-    if(!guidedReadNative(base+0x5b0f6d0,game)||!game)return -1;
+    if(!guidedReadNative(base+0x5b0f6d0,game)||!game){if(rawIdentity)*rawIdentity="game-pointer-unavailable";return -1;}
     const auto map=readCandidateMapString(game+0x285c18);
     const auto file=readCandidateMapString(game+0x29a080);
     if(!guidedReadNative(base+0x5b0f6d0,again)||again!=game)return -1;
-    if(rawIdentity)*rawIdentity=map+"|"+file;
+    if(rawIdentity)*rawIdentity="name=["+map+"] file=["+file+"]";
     return kharvox::levelMissionFromNativeFields(map,file);
 }
 void serviceMapIdentityResearch(bool playable,std::uint64_t now){
@@ -93,7 +93,7 @@ void serviceMapIdentityResearch(bool playable,std::uint64_t now){
     if(!playable||now-last<500)return;last=now;
     std::string raw;
     const int mission=readCurrentNativeMission(&raw);
-    const auto value=raw+" mission="+std::to_string(mission);
+    const auto value=raw+" mission="+std::to_string(mission)+" generation="+std::to_string(KharvoxCameraLevelTransitionGeneration());
     if(value!=old){log("[MISSION-ID] "+value);old=value;}
     if(s.levelProgress.armed&&s.levelProgress.verifiedMapKey.empty()&&mission>=0
         &&s.levelRecordStartGeneration==KharvoxCameraLevelTransitionGeneration())

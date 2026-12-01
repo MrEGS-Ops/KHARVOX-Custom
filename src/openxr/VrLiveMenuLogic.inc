@@ -118,7 +118,7 @@ VrLiveModOverview vrLiveModOverview(kharvox::VrLiveMod mod){
             "Death counters, timers and level records.",
             "Each HUD item has its own ON/OFF switch.",
             "Place items using the fine HUD grid.",
-            "Overlapping positions replace old items.",
+            "Counters may overlap freely.",
             "Counters keep tracking when hidden.",
             "Select a mission in LEVEL RECORDS for PB."}}};
         default:return {{{"Select a mod for information."}}};
@@ -726,11 +726,11 @@ bool handleVrStatsMenuAction(int action,bool dev){
             kharvox::statsPositionFromGridCell(action-130));
     }else return false;
     if(changed){
-        // Position changes and display replacement do NOT close the menu.
+        // Position changes do NOT close the menu.
         // The only Stats action that closes it is confirmed DEV RESET ALL.
         if(!saveVrLiveSettings())s.vrLiveSettings=old;
         else menu.message=std::string(kharvox::vrStatsLabel(item))
-            +" saved. Overlapping display switched OFF if occupied.";
+            +" saved.";
     }
     return true;
 }

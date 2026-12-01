@@ -191,7 +191,7 @@ int hudTarget(int x,int y){
     const auto& m=s.vrHandMenu;
     if(y>=660&&y<708&&x>=220&&x<640)return 100+(x-220)/140;
     if(y>=660&&y<708&&x>=650&&x<950)return 103;
-    for(int pass=0;pass<2;++pass)for(int i=0;i<kharvox::kVrStatsItemCount;++i){
+    for(int pass=0;pass<2;++pass)for(int i=kharvox::kVrStatsItemCount-1;i>=0;--i){
         const bool on=kharvox::vrStatsEnabled(m.hudDraft,i);
         const int p=kharvox::vrStatsCorner(m.hudDraft,i),w=m.hudCompactWidth;
         if(on!=(pass==0))continue;
@@ -232,11 +232,6 @@ void hudInput(int x,int y,bool press,bool down){
     if(x<0||y<0||x>=960||y>=720)return;
     if(hudInTray(x,y,item)){kharvox::vrStatsSetEnabled(m.hudDraft,item,false);return;}
     if(m.hudY+kharvox::statsCompactHeight>660)return;
-    // Only visible inactive tiles reserve editor space; enabled HUDs remain movable.
-    for(int other=0;other<kharvox::kVrStatsItemCount;++other)if(other!=item&&!kharvox::vrStatsEnabled(m.hudDraft,other)){
-        const int tx=hudTrayX(other),ty=hudTrayY(other);
-        if(m.hudX<tx+254&&m.hudX+w>tx&&m.hudY<ty+35&&m.hudY+kharvox::statsCompactHeight>ty)return;
-    }
     kharvox::vrStatsSetCorner(m.hudDraft,item,kharvox::statsPixelPosition(kharvox::statsCompactStoredX(m.hudX,w),m.hudY));
     kharvox::vrStatsSetEnabled(m.hudDraft,item,true);
 }

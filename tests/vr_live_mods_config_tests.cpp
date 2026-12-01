@@ -269,7 +269,11 @@ int main(){
     assert(vrLiveSave(file,layout)&&vrLiveLoad(file,read));
     assert(vrStatsCorner(read,3)==pixel&&vrStatsEnabled(read,3));
     assert(vrStatsSetCorner(read,1,statsPixelPosition(118,349)));
-    assert(vrStatsSetEnabled(read,1,true)&&!vrStatsEnabled(read,3));
+    assert(vrStatsSetEnabled(read,1,true)&&vrStatsEnabled(read,3));
+    assert(vrStatsSetCorner(read,1,pixel));
+    assert(vrLiveSave(file,read)&&vrLiveLoad(file,layout));
+    assert(vrStatsEnabled(layout,1)&&vrStatsEnabled(layout,3));
+    assert(vrStatsCorner(layout,1)==pixel&&vrStatsCorner(layout,3)==pixel);
     VrLiveSettings recordPrefs{};
     assert(vrStatsCorner(recordPrefs,6)==statsPixelPosition(8,10));
     assert(vrStatsCorner(recordPrefs,7)==statsPixelPosition(367,10));

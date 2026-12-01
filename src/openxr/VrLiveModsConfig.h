@@ -145,7 +145,7 @@ inline bool vrLiveValidShift(VrLivePoint p) {
         &&std::abs(p.x)<=.7f&&std::abs(p.y)<=.9f&&std::abs(p.z)<=1.f;
 }
 // Campaign and Session Deaths are independent counters and HUD displays.
-// A new HUD position replaces any existing physically overlapping display.
+// HUD positions are independent; overlap is permitted.
 // Old 0..3 positions load unchanged; fine placement uses a 12 x 10 grid.
 // Hidden counters continue collecting deaths unconditionally.
 inline bool vrStatsEnabled(const VrLiveSettings& s,int item) noexcept {
@@ -204,19 +204,6 @@ inline bool vrStatsSetEnabled(VrLiveSettings& s,int item,bool on) noexcept {
     else if(item==3)s.sessionTimerEnabled=on;
     else if(item<7)s.levelDisplayEnabled[item-4]=on;
     else s.killDisplayEnabled[item-7]=on;
-    if(on){
-        const int target=vrStatsCorner(s,item);
-        for(int other=0;other<kVrStatsItemCount;++other)if(other!=item
-            &&vrStatsEnabled(s,other)
-            &&vrStatsPositionsOverlap(item,target,other,vrStatsCorner(s,other))){
-            if(other==0)s.deathCounterEnabled=false;
-            else if(other==1)s.deathStatisticsEnabled=false;
-            else if(other==2)s.campaignTimerEnabled=false;
-            else if(other==3)s.sessionTimerEnabled=false;
-            else if(other<7)s.levelDisplayEnabled[other-4]=false;
-            else s.killDisplayEnabled[other-7]=false;
-        }
-    }
     return true;
 }
 // Record defaults are temporary; custom positions and ordinary preferences survive.
@@ -224,10 +211,6 @@ inline VrLiveSettings vrStatsRecordLayout(const VrLiveSettings& saved,bool recor
     auto result=saved;
     if(recording){
         vrStatsSetEnabled(result,4,true);
-        if(vrStatsPositionsOverlap(4,vrStatsCorner(result,4),7,vrStatsCorner(result,7)))
-            result.killDisplayPosition[0]=statsPixelPosition(367,10);
-        if(vrStatsPositionsOverlap(4,vrStatsCorner(result,4),7,vrStatsCorner(result,7)))
-            result.killDisplayPosition[0]=statsPixelPosition(367,360);
         vrStatsSetEnabled(result,7,true);
     }
     return result;
@@ -246,8 +229,6 @@ inline bool vrStatsSetCorner(VrLiveSettings& s,int item,int corner) noexcept {
     else if(item==3)s.sessionTimerCorner=corner;
     else if(item<7)s.levelDisplayPosition[item-4]=corner;
     else s.killDisplayPosition[item-7]=corner;
-    // Assigning a position to a hidden widget must not evict anything.
-    if(vrStatsEnabled(s,item))vrStatsSetEnabled(s,item,true);
     return true;
 }
 inline bool vrLiveEffectiveEnabled(const VrLiveSettings& s,
@@ -299,11 +280,6 @@ inline bool vrLiveValidSettings(const VrLiveSettings& s) {
     for(const int position:s.levelDisplayPosition)
         if(!statsPositionValid(position))return false;
     for(const int position:s.killDisplayPosition)if(!statsPositionValid(position))return false;
-    for(int i=0;i<kVrStatsItemCount;++i)
-        for(int j=i+1;j<kVrStatsItemCount;++j)
-        if(vrStatsEnabled(s,i)&&vrStatsEnabled(s,j)
-            &&vrStatsPositionsOverlap(i,vrStatsCorner(s,i),
-                j,vrStatsCorner(s,j)))return false;
     for(const auto& p:s.hipShift)if(!vrLiveValidShift(p))return false;
     for(const auto& p:s.wheelShift)if(!vrLiveValidShift(p))return false;
     return std::isfinite(s.crouchStandDelta)
@@ -587,14 +563,6 @@ inline bool vrLiveLoad(const std::string& path,VrLiveSettings& out){
         }else return false;
     }
     if(f.bad()||schema!=1)return false;
-    // Preserve both counters when they occupy separate areas. Resolve any
-    // overlapping settings (including legacy saved corners) deterministically.
-    if(next.deathCounterEnabled)vrStatsSetEnabled(next,0,true);
-    if(next.deathStatisticsEnabled)vrStatsSetEnabled(next,1,true);
-    if(next.campaignTimerEnabled)vrStatsSetEnabled(next,2,true);
-    if(next.sessionTimerEnabled)vrStatsSetEnabled(next,3,true);
-    for(int i=4;i<kVrStatsItemCount;++i)
-        if(vrStatsEnabled(next,i))vrStatsSetEnabled(next,i,true);
     if(!vrLiveValidSettings(next))return false;
     out=next;
     return true;
