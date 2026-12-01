@@ -302,17 +302,27 @@ inline VrLivePoint vrLiveShiftedPoint(VrLivePoint p,VrLivePoint shift) {
     return {p.x+shift.x,p.y+shift.y,p.z+shift.z};
 }
 // Shared body-local, upright cylinder. X/Y is the circular face, Z is
-// front-to-back thickness. Narrow axial hysteresis avoids reintroducing
-// the old sphere's forward reach. Saved centres and shifts are unchanged.
+// front-to-back thickness (OpenXR local +Z is rearward). The saved
+// controller position is an anchor near the front, not the geometric centre.
+// Keep narrow forward entry and extend rearward for comfortable overreach.
 inline constexpr float vrLiveZoneRadius(bool expanded=false) noexcept {
     return expanded?.32f:.25f;
 }
-inline constexpr float vrLiveZoneHalfDepth(bool expanded=false) noexcept {
+inline constexpr float vrLiveZoneForwardDepth(bool expanded=false) noexcept {
     return expanded?.045f:.03f;
+}
+inline constexpr float vrLiveZoneRearDepth(bool expanded=false) noexcept {
+    return expanded?.185f:.17f;
+}
+inline constexpr float vrLiveZoneDepth(bool expanded=false) noexcept {
+    return vrLiveZoneForwardDepth(expanded)+vrLiveZoneRearDepth(expanded);
+}
+inline constexpr float vrLiveZoneAxialCenter(bool expanded=false) noexcept {
+    return (vrLiveZoneRearDepth(expanded)-vrLiveZoneForwardDepth(expanded))*.5f;
 }
 inline bool vrLiveZoneInside(VrLivePoint p,VrLivePoint c,bool expanded) noexcept {
     const float x=p.x-c.x,y=p.y-c.y,z=p.z-c.z,r=vrLiveZoneRadius(expanded);
-    return x*x+y*y<=r*r&&std::abs(z)<=vrLiveZoneHalfDepth(expanded);
+    return x*x+y*y<=r*r&&z>=-vrLiveZoneForwardDepth(expanded)&&z<=vrLiveZoneRearDepth(expanded);
 }
 inline bool vrLiveHipInside(VrLivePoint p,bool expanded,VrLivePoint shift){
     return vrLiveZoneInside(p,vrLiveShiftedPoint(vrLiveHipDefaultCenter(),shift),expanded);

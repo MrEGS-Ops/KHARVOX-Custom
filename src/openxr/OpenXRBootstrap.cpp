@@ -10478,7 +10478,7 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
             zoneRotation=yawQuaternion(zm.spatialFrame.yaw);
         }
         const float diameter=2.f*kharvox::vrLiveZoneRadius();
-        const float halfDepth=kharvox::vrLiveZoneHalfDepth();
+        const float depth=kharvox::vrLiveZoneDepth();
         // Atlas top: circular rim, bottom: rectangular axial silhouette.
         // Texture stroke centre is .91 of the quad size; compensate so the
         // visible line corresponds to the exact activation boundary.
@@ -10490,7 +10490,7 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
         }};
         const std::array<XrExtent2Df,4> sizes{{
             {diameter*rimScale,diameter*rimScale},{diameter*rimScale,diameter*rimScale},
-            {diameter*rimScale,2.f*halfDepth*rimScale},{2.f*halfDepth*rimScale,diameter*rimScale}
+            {diameter*rimScale,depth*rimScale},{depth*rimScale,diameter*rimScale}
         }};
         for(size_t ring=0;ring<(zoneInvestigating?2u:4u);++ring){
             auto& marker=gunslingerZoneLayers[gunslingerZoneLayerCount++];
@@ -10501,8 +10501,9 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
             marker.subImage.swapchain=gunslingerZonePreview.handle;
             const auto tile=static_cast<int32_t>(gunslingerZonePreview.width);
             marker.subImage.imageRect={{0,ring<2?0:tile},{tile,tile}};
-            marker.pose.position=ring<2?addVector(centerWorld,rotateVector(zoneRotation,
-                {0.f,0.f,ring==0?halfDepth:-halfDepth})):centerWorld;
+            const float axialOffset=ring==0?kharvox::vrLiveZoneRearDepth():
+                ring==1?-kharvox::vrLiveZoneForwardDepth():kharvox::vrLiveZoneAxialCenter();
+            marker.pose.position=addVector(centerWorld,rotateVector(zoneRotation,{0.f,0.f,axialOffset}));
             marker.pose.orientation=multiply(zoneRotation,orientations[ring]);
             marker.size=sizes[ring];
         }
