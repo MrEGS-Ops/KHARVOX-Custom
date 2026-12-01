@@ -321,17 +321,21 @@ void paintVrHandMenu() {
             "Press L3 + R3 together to reconnect.",RGB(255,204,128));
     }else if(punchView){
         const auto& d=m.punchCalibration;
-        SelectObject(dc,regular);write(40,20,"PUNCH CALIBRATOR",white);
+        auto centeredPunchText=[&](int left,int top,int width,const std::string& value,COLORREF color){
+            SIZE size{};GetTextExtentPoint32A(dc,value.c_str(),static_cast<int>(value.size()),&size);
+            write(left+(width-size.cx)/2,top,value,color);
+        };
+        SelectObject(dc,regular);centeredPunchText(0,10,960,"PUNCH CALIBRATOR",white);
         SelectObject(dc,smallFont);
         if(d.sample<kharvox::punchTargetCount){
             const int target=d.sample;
             const std::string hand=d.activeHand<0?"EITHER HAND":d.activeHand==0?"RIGHT HAND":"LEFT HAND";
-            write(40,49,hand+"  /  TARGET "+std::to_string(target+1)+" of 13",RGB(84,233,214));
+            centeredPunchText(0,38,960,hand+"  /  TARGET "+std::to_string(target+1)+" of 13",RGB(84,233,214));
             SelectObject(dc,regular);
-            write(40,74,!d.tracked?"WAITING FOR TRACKING":
+            centeredPunchText(0,62,960,!d.tracked?"WAITING FOR TRACKING":
                 d.activeHand<0?"HOLD TRIGGER BEFORE YOU PUNCH":"KEEP TRIGGER HELD / PUNCH AT YELLOW",RGB(255,225,54));
             SelectObject(dc,smallFont);
-            write(40,100,"RELEASE at full extension, before returning.",white);
+            centeredPunchText(0,90,960,"RELEASE at full extension, before returning.",white);
             const int cx=480,cy=382,r=d.radius,k=int(r*.7071f);
             HPEN pen=CreatePen(PS_SOLID,2,RGB(76,120,135));
             auto oldPen=SelectObject(dc,pen);auto oldBrush=SelectObject(dc,GetStockObject(NULL_BRUSH));
@@ -346,15 +350,15 @@ void paintVrHandMenu() {
             }
             SelectObject(dc,oldBrush);SelectObject(dc,oldPen);DeleteObject(pen);
         }else{
-            write(40,50,"13 / 13 COMPLETE",RGB(84,233,214));
+            centeredPunchText(0,38,960,"13 / 13 COMPLETE",RGB(84,233,214));
             char speed[90]{};std::snprintf(speed,sizeof(speed),"Suggested speed: %.1f m/s",kharvox::punchCalibrationSpeed(d,s.vrLiveSettings.punchSpeedMetersPerSec));
-            write(40,78,speed,white);write(40,113,"A / RIGHT TRIGGER: SAVE     B: CANCEL",RGB(255,225,54));
+            centeredPunchText(0,66,960,speed,white);centeredPunchText(0,94,960,"A / RIGHT TRIGGER: SAVE     B: CANCEL",RGB(255,225,54));
         }
         // Keep feedback outside the largest target ring, including the bottom target.
-        if(!m.message.empty()){fill(16,440,190,120,RGB(18,29,38));wrap(26,450,170,100,m.message,white);}
+        if(!m.message.empty()){fill(16,440,190,120,RGB(18,29,38));RECT notice{26,450,196,550};SetTextColor(dc,white);DrawTextA(dc,m.message.c_str(),-1,&notice,DT_CENTER|DT_WORDBREAK|DT_NOPREFIX);}
         const char* buttons[]{"- RING","+ RING","RETRY","UNDO","RESTART"};
         const int hover=kharvox::punchCalibrationButton(m.cursorX,m.cursorY);
-        for(int i=0;i<5;++i){const int x=20+i*184;fill(x,649,180,55,i==hover?RGB(52,83,99):RGB(25,39,49));write(x+14,665,buttons[i],i==hover?RGB(255,225,54):white);}
+        for(int i=0;i<5;++i){const int x=20+i*184;fill(x,649,180,55,i==hover?RGB(52,83,99):RGB(25,39,49));centeredPunchText(x,665,180,buttons[i],i==hover?RGB(255,225,54):white);}
     }else if(firstTimeSetupView){
         SelectObject(dc,title);
         write(setupX+28,setupY+19,"RIPSHIFT - FIRST-TIME SETUP",white);
