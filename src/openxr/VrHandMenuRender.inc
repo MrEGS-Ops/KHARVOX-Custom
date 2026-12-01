@@ -124,7 +124,7 @@ void paintVrHandMenu() {
     const bool startNotice=countdownView||(statsGameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&s.levelProgress.armed
         &&s.levelStartNoticeMs&&noticeNow>=s.levelStartNoticeMs&&noticeNow-s.levelStartNoticeMs<kharvox::levelRunGoNoticeMs);
     const float startOpacity=kharvox::levelRunNoticeOpacity(countdownView?s.levelCountdownStartedMs:s.levelStartNoticeMs,noticeNow,countdownView);
-    constexpr int startX=320,startY=552,startW=320,startH=78;
+    constexpr int startX=200,startY=552,startW=560,startH=88;
     std::array<bool,kharvox::kVrStatsItemCount> statsVisible{};
     std::array<int,kharvox::kVrStatsItemCount> statsCorners{};
     for(int i=0;i<kharvox::kVrStatsItemCount;++i){statsVisible[i]=kharvox::vrStatsEnabled(layout,i);statsCorners[i]=kharvox::vrStatsCorner(layout,i);}
@@ -555,7 +555,13 @@ void paintVrHandMenu() {
             SelectObject(dc,title);
             write(startX+24,startY+5,countdownView?std::to_string(countdown):"GO!",accent);
             SelectObject(dc,smallFont);
-            write(startX+24,startY+45,countdownView?"GET READY":"RUN STARTED",white);
+            write(startX+125,startY+16,countdownView?"GET READY":"RUN STARTED",white);
+            const auto key=countdownView
+                ?(s.levelCountdownMission>=0&&s.levelCountdownMission<int(kharvox::kCampaignMissions.size())
+                    ?std::string(kharvox::kCampaignMissions[s.levelCountdownMission].key):std::string{})
+                :s.levelProgress.verifiedMapKey;
+            write(startX+24,startY+49,kharvox::levelRunMissionLabel(key),
+                key.empty()?RGB(255,204,128):white);
         }
         if(editingHud){
             SelectObject(dc,smallFont);
@@ -1563,7 +1569,7 @@ void paintVrHandMenu() {
                          if(dy>=startH-8&&dx<=dy-(startH-8))return 0;
                          const auto base=statBackground(0.f);
                          const bool background=src[b]==GetBValue(base)&&src[b+1]==GetGValue(base)&&src[b+2]==GetRValue(base);
-                         if(!background&&dx>=24&&dx<220&&dy>=5&&dy<startH-5)return int(245*startOpacity+.5f);
+                         if(!background&&dx>=24&&dx<startW-12&&dy>=5&&dy<startH-5)return int(245*startOpacity+.5f);
                          return int(225*startOpacity*std::clamp(float(startW-dx)/std::max(1.f,startW*.55f),0.f,1.f)+.5f);
                      }
                     if(!statsLiveView)return 0;

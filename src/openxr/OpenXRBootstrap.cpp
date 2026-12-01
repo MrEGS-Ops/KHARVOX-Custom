@@ -492,7 +492,7 @@ struct State {
     kharvox::LevelProgress levelProgress{};
     std::uint64_t levelRecordStartGeneration{},levelRecordKillBaseline{},levelStartNoticeMs{};
     std::uint64_t levelCountdownStartedMs{},levelCountdownGeneration{},levelCountdownDeaths{};
-    int levelCountdownLastCue{};
+    int levelCountdownLastCue{},levelCountdownMission{-1};
     // Display-only, monotonic five-second completion toast; never persisted.
     std::atomic<std::uint64_t> levelResultNoticeStartedAtMs{};
     kharvox::LevelSummary levelSummary{};
@@ -3529,12 +3529,13 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
                 s.vrLiveSettings.statsHudEnabled=true;
                 kharvox::queueLevelRunCue(s.levelRunCues,true,now);
                 s.levelResultNoticeStartedAtMs.store(0,std::memory_order_release);
-                log("[LEVEL-STATS] GO; level run started");
+                log("[LEVEL-STATS] GO; level run started; mission="+kharvox::levelRunMissionLabel(progress.verifiedMapKey));
             }
         }else{
             const int digit=kharvox::levelRunCountdownNumber(s.levelCountdownStartedMs,now);
             if(digit>0&&digit!=s.levelCountdownLastCue){
                 s.levelCountdownLastCue=digit;
+                s.levelCountdownMission=readCurrentNativeMission();
                 kharvox::queueLevelRunCue(s.levelRunCues,false,now);
             }
         }

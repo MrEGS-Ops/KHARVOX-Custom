@@ -28,6 +28,9 @@ int main(){
     static_assert(kharvox::levelRunNoticeOpacity(4000,5600,false)==0.f);
 
     using namespace kharvox;
+    assert(levelRunMissionLabel("campaign/01")=="01  The UAC");
+    assert(levelRunMissionLabel("")=="MISSION NOT IDENTIFIED");
+    assert(levelRunMissionLabel("unknown/map")=="MISSION NOT IDENTIFIED");
     KillStats kills{};observeKillStats(kills,1,1,10,100);
     assert(kills.current==10&&kills.session==0);
     observeKillStats(kills,1,1,13,200);observeKillStats(kills,1,1,14,900);

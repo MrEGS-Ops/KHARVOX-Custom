@@ -34,6 +34,10 @@ inline constexpr std::array<CampaignMission,13> kCampaignMissions{{
     {"campaign/12","12  VEGA Central Processing"},
     {"campaign/13","13  Argent D'Nur"},
 }};
+inline std::string levelRunMissionLabel(std::string_view key){
+    for(const auto& mission:kCampaignMissions)if(key==mission.key)return mission.title;
+    return "MISSION NOT IDENTIFIED";
+}
 // Exact normalized title or map-file basename, never substring or guessed mission order.
 inline std::string levelMissionToken(std::string_view raw){
     std::string text;

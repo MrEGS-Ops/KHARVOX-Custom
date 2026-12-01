@@ -544,13 +544,15 @@ bool handleVrLevelRecordTrack(int /*missionIndex*/){
         menu.message="Enter a playable level before starting a run.";return false;
     }
     if(!kharvox::vrConfirmLevelStart(menu,0,now)){
-        menu.message="This Mod Menu will close for a 3-second countdown. "
-            "Press START RUN again within 6 seconds to confirm.";
+        const int mission=readCurrentNativeMission();
+        const std::string key=mission>=0?kharvox::kCampaignMissions[mission].key:"";
+        menu.message=kharvox::levelRunMissionLabel(key)+". Press START RUN again to confirm.";
         return true; // First press only arms confirmation; time is unchanged.
     }
     s.levelCountdownStartedMs=kharvox::levelRunCountdownStart(now);
     s.levelRunCues={};
     s.levelCountdownLastCue=0;
+    s.levelCountdownMission=readCurrentNativeMission();
     s.levelCountdownGeneration=KharvoxCameraLevelTransitionGeneration();
     s.levelCountdownDeaths=KharvoxHudCampaignSessionDeaths();
     s.levelStartNoticeMs=0;
