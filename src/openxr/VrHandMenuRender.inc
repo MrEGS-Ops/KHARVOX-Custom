@@ -363,10 +363,10 @@ void paintVrHandMenu() {
         for(int i=0;i<5;++i){const int x=20+i*184;fill(x,649,180,55,i==hover?RGB(52,83,99):RGB(25,39,49));centeredPunchText(x,665,180,buttons[i],i==hover?RGB(255,225,54):white);}
     }else if(firstTimeSetupView){
         SelectObject(dc,title);
-        write(setupX+28,setupY+19,"RIPSHIFT - FIRST-TIME SETUP",white);
+        write(setupX+28,setupY+19,"_RIPSHIFT - FIRST-TIME SETUP",white);
         SelectObject(dc,regular);
         write(setupX+30,setupY+95,
-            "For the best RIPSHIFT VR experience, we recommend",white);
+            "For the best _RIPSHIFT VR experience, we recommend",white);
         write(setupX+30,setupY+128,
             "disabling two settings in DOOM.",white);
         // Required first-time setup instruction: high-contrast warning red.
@@ -403,7 +403,7 @@ void paintVrHandMenu() {
                 DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
         };
         SelectObject(dc,title);
-        centerLine(welcomeY+14,"RIPSHIFT - READY TO PLAY",white);
+        centerLine(welcomeY+14,"_RIPSHIFT - READY TO PLAY",white);
         SelectObject(dc,regular);
         centerLine(welcomeY+113,"Your basic VR experience is already configured.",white);
         centerLine(welcomeY+161,"Fine tune it to your liking.",white);
@@ -822,8 +822,8 @@ void paintVrHandMenu() {
         ||m.page==kharvox::VrMenuPage::DevRecords){
         const bool dev=m.page==kharvox::VrMenuPage::DevRecords;
         SelectObject(dc,title);
-        write(38,24,dev?"RIPSHIFT VR / DEV / RUN HISTORY"
-            :"RIPSHIFT VR / RUN HISTORY",white);
+        write(38,24,dev?"_RIPSHIFT VR / DEV / RUN HISTORY"
+            :"_RIPSHIFT VR / RUN HISTORY",white);
         SelectObject(dc,smallFont);
         write(40,100,dev?"SELECT MISSION RUNS TO RESET"
             :"MISSION RESULTS / TOP FIVE",muted);
@@ -926,7 +926,7 @@ void paintVrHandMenu() {
     }else if(m.page==kharvox::VrMenuPage::DevStats){
         const bool dev=m.page==kharvox::VrMenuPage::DevStats;
         SelectObject(dc,title);
-        write(38,24,dev?"RIPSHIFT VR / DEV / STATS RESET":"RIPSHIFT VR / STATS",white);
+        write(38,24,dev?"_RIPSHIFT VR / DEV / STATS RESET":"_RIPSHIFT VR / STATS",white);
         SelectObject(dc,smallFont);
         write(40,100,dev?"SELECT A STAT TO RESET":"DISPLAY OPTIONS",muted);
         const int chosen=std::clamp(m.statsSelected,0,
@@ -1001,7 +1001,7 @@ void paintVrHandMenu() {
         write(40,645,"LEFT STICK: select / options   A: confirm   B: back",muted);
         write(40,676,m.message.substr(0,105),footerNoticeColor);
     }else if(m.page==kharvox::VrMenuPage::Dev){
-        write(38,24,"RIPSHIFT VR  /  DEV",white);
+        write(38,24,"_RIPSHIFT VR  /  DEV",white);
         SelectObject(dc,smallFont);
         write(40,102,"DEVELOPER TOOLS",muted);
         write(535,102,m.navigation.settingsColumn?"CONFIG OPTIONS":"MOD OVERVIEW",muted);
@@ -1213,7 +1213,7 @@ void paintVrHandMenu() {
         write(40,662,m.message.empty()?"No restart required. Changes stored in UserData."
             :m.message.substr(0,105),m.message.empty()?RGB(84,233,214):footerNoticeColor);
     }else if(m.page==kharvox::VrMenuPage::WeaponRecoil){
-        write(38,24,"RIPSHIFT VR  /  RECOIL CALIBRATION",white);
+        write(38,24,"_RIPSHIFT VR  /  RECOIL CALIBRATION",white);
         SelectObject(dc,smallFont);
         write(40,102,"WEAPON PROFILES",muted);
         write(536,102,"ONE-HANDED WEAPON STABILITY",muted);

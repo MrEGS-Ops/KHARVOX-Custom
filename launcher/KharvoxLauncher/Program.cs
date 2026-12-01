@@ -87,7 +87,7 @@ internal static class Program
         catch (System.Threading.AbandonedMutexException) { ownsInstance = true; }
         if (!ownsInstance)
         {
-            MessageBox.Show("RIPSHIFT is already running.", "RIPSHIFT",
+            MessageBox.Show("_RIPSHIFT is already running.", "_RIPSHIFT",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;
         }
@@ -103,7 +103,7 @@ internal static class Program
                     {
                         if (processes.Any(p => IsEarlierLauncher(p, current)))
                         {
-                            MessageBox.Show("RIPSHIFT is already running.", "RIPSHIFT",
+                            MessageBox.Show("_RIPSHIFT is already running.", "_RIPSHIFT",
                                 MessageBoxButtons.OK, MessageBoxIcon.Information);
                             return 0;
                         }
@@ -177,7 +177,7 @@ internal static class Program
         }
         catch (InvalidDataException ex)
         {
-            MessageBox.Show(ex.Message, "RIPSHIFT VR — Settings need repair",
+            MessageBox.Show(ex.Message, "_RIPSHIFT VR — Settings need repair",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 2;
         }

@@ -61,7 +61,7 @@ internal sealed class InfoForm : Form
 
     internal InfoForm()
     {
-        Text = "RIPSHIFT VR Instructions";
+        Text = "_RIPSHIFT VR Instructions";
         var applicationIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         if (applicationIcon is not null) Icon = applicationIcon;
         ClientSize = new Size(980, 720);
@@ -106,7 +106,7 @@ internal sealed class InfoForm : Form
         header.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
         header.Controls.Add(new Label
         {
-            Text = "RIPSHIFT VR INSTRUCTIONS",
+            Text = "_RIPSHIFT VR INSTRUCTIONS",
             Dock = DockStyle.Fill,
             ForeColor = AccentColor,
             Font = new Font("Segoe UI Semibold", 17F, FontStyle.Bold),
@@ -958,9 +958,9 @@ internal sealed class InfoForm : Form
 
     private static void BuildAbout(FlowLayoutPanel page)
     {
-        AddHeading(page, "RIPSHIFT VR — A gameplay enhancement for KHARVOX");
+        AddHeading(page, "_RIPSHIFT VR — A gameplay enhancement for KHARVOX");
         AddParagraph(page,
-            "RIPSHIFT VR is developed by MrEGS_. It builds on KHARVOX, the original DOOM (2016) VR conversion by CactusVRStudios.");
+            "_RIPSHIFT VR is developed by MrEGS_. It builds on KHARVOX, the original DOOM (2016) VR conversion by CactusVRStudios.");
         AddParagraph(page,
             "Independent community add-on. Requires the original KHARVOX installation. Not affiliated with or endorsed by CactusVRStudios.");
         AddExternalLink(page, "Original KHARVOX — CactusVRStudios",
@@ -980,7 +980,7 @@ internal sealed class InfoForm : Form
         };
         page.Controls.Add(notices);
         AddForcedColumnBreak(page);
-        AddParagraph(page, "RIPSHIFT VR — Developed by MrEGS_", AccentColor, true);
+        AddParagraph(page, "_RIPSHIFT VR — Developed by MrEGS_", AccentColor, true);
         AddParagraph(page, "Original KHARVOX VR conversion — CactusVRStudios.");
         AddHeading(page, "Contributors");
         AddExternalLink(page, "Cabalistic", "https://github.com/fholger");
@@ -1143,7 +1143,7 @@ internal sealed class InfoForm : Form
         {
             MessageBox.Show(
                 "The link could not be opened.\n\n" + uri.AbsoluteUri,
-                "RIPSHIFT VR Instructions",
+                "_RIPSHIFT VR Instructions",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }

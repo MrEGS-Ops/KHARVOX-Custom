@@ -174,7 +174,7 @@ public sealed class MainForm : Form
             BackColor = Color.FromArgb(184, 145, 0),
             ForeColor = Color.Black,
             Font = new Font(Font, FontStyle.Bold),
-            AccessibleName = "Open RIPSHIFT VR Instructions"
+            AccessibleName = "Open _RIPSHIFT VR Instructions"
         };
         infoButton.FlatAppearance.BorderColor = Color.FromArgb(212, 172, 24);
         infoButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(205, 164, 12);
@@ -356,7 +356,7 @@ public sealed class MainForm : Form
         swapJumpCrouch.Enabled = false;
         swapJumpCrouch.TabStop = false;
         statusToolTip.SetToolTip(swapJumpCrouch,
-            "Locked by RIPSHIFT: A = Crouch, B = Jump. Physical crouch and Hands Jump still work.");
+            "Locked by _RIPSHIFT: A = Crouch, B = Jump. Physical crouch and Hands Jump still work.");
         grid.Controls.Add(swapJumpCrouch, 0, 4);
         grid.SetColumnSpan(swapJumpCrouch, 2);
         foreach (Control c in new Control[] { turnMode, snapAngle })
@@ -509,7 +509,7 @@ public sealed class MainForm : Form
             catch (Exception ex)
             {
                 MessageBox.Show(this, "Unable to open Twitch: " + ex.Message,
-                    "RIPSHIFT VR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "_RIPSHIFT VR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         };
         ripshiftCredit.MouseEnter += (_, _) => ripshiftCredit.ForeColor = Color.Gainsboro;

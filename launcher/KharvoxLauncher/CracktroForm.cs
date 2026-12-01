@@ -24,7 +24,7 @@ internal sealed class CracktroForm : Form
             renderer = new AmigaCracktroRenderer(amigaAudio);
         }
         else renderer = new CracktroRenderer();
-        Text = amiga ? "RIPSHIFT VR — Amiga Cracktro" : "RIPSHIFT VR — Retro Intro";
+        Text = amiga ? "_RIPSHIFT VR — Amiga Cracktro" : "_RIPSHIFT VR — Retro Intro";
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;

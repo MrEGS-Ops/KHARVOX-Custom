@@ -4,7 +4,7 @@ internal sealed class WelcomeForm : Form
 {
     internal WelcomeForm()
     {
-        Text = "Welcome to RIPSHIFT VR";
+        Text = "Welcome to _RIPSHIFT VR";
         ClientSize = new Size(540, 225);
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -25,7 +25,7 @@ internal sealed class WelcomeForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         layout.Controls.Add(new Label
         {
-            Text = "Welcome to RIPSHIFT VR", Dock = DockStyle.Fill,
+            Text = "Welcome to _RIPSHIFT VR", Dock = DockStyle.Fill,
             Font = new Font("Segoe UI", 17F, FontStyle.Bold)
         });
         layout.Controls.Add(new Label

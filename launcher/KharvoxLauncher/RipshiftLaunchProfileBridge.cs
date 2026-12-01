@@ -15,12 +15,12 @@ internal static class RipshiftLaunchProfileBridge
     private static readonly Color DisabledCaptionColor =
         Color.FromArgb(123, 130, 142);
     private const string LockedHelp =
-        "Fixed by the RIPSHIFT launch profile.";
+        "Fixed by the _RIPSHIFT launch profile.";
 
     private static T Get<T>(MainForm form, string field) where T : Control =>
         typeof(MainForm).GetField(field, PrivateInstance)
             ?.GetValue(form) as T
-        ?? throw new InvalidDataException("RIPSHIFT launcher profile control missing: " + field);
+        ?? throw new InvalidDataException("_RIPSHIFT launcher profile control missing: " + field);
 
     internal static bool IsActive(MainForm form) =>
         Get<ComboBox>(form, "preset").SelectedIndex == LauncherPresetPolicy.RipshiftPresetIndex;

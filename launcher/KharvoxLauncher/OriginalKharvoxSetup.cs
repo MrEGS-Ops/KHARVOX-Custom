@@ -69,7 +69,7 @@ internal static class OriginalKharvoxSetup
 
     internal static string RequireSelectedOriginal() =>
         SavedOriginalDirectory() ?? throw new InvalidDataException(
-            "Original CactusVRStudios KHARVOX is required. Open RIPSHIFT VR and select the original KharvoxLauncher.exe from its separately installed folder.");
+            "Original CactusVRStudios KHARVOX is required. Open _RIPSHIFT VR and select the original KharvoxLauncher.exe from its separately installed folder.");
 
     private static void SaveOriginalFile(string originalLauncherFile)
     {
@@ -94,7 +94,7 @@ internal static class OriginalKharvoxSetup
 
         using var setup = new Form
         {
-            Text = "RIPSHIFT VR | First-Time Setup",
+            Text = "_RIPSHIFT VR | First-Time Setup",
             ClientSize = new Size(528, 256),
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false, MinimizeBox = false,
@@ -114,7 +114,7 @@ internal static class OriginalKharvoxSetup
             Font = new Font("Segoe UI Semibold", 12f, FontStyle.Bold)
         });
         setup.Controls.Add(new Label {
-            Text = "RIPSHIFT VR uses a modified KHARVOX launcher and requires an existing installation of KHARVOX by CactusVRStudios to operate.",
+            Text = "_RIPSHIFT VR uses a modified KHARVOX launcher and requires an existing installation of KHARVOX by CactusVRStudios to operate.",
             Location = new Point(24, 62), Size = new Size(480, 60)
         });
         setup.Controls.Add(new Label {
@@ -156,7 +156,7 @@ internal static class OriginalKharvoxSetup
             if (Validate(chooser.FileName) == null) {
                 MessageBox.Show(setup,
                     "That is not the original KHARVOX installation. Select its KharvoxLauncher.exe from the folder containing the original SFS shader profile.",
-                    "RIPSHIFT VR — Original KHARVOX required",
+                    "_RIPSHIFT VR — Original KHARVOX required",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -170,7 +170,7 @@ internal static class OriginalKharvoxSetup
                 error is InvalidDataException || error is ArgumentException) {
                 MessageBox.Show(setup,
                     "Unable to save the original KHARVOX location: " + error.Message,
-                    "RIPSHIFT VR — Setup",
+                    "_RIPSHIFT VR — Setup",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         };
