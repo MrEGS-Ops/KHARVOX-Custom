@@ -2,11 +2,12 @@
 #include <algorithm>
 #include <cstdint>
 namespace kharvox {
-// Credit only new high-water progress in a verified mission. A death or
-// checkpoint rollback cannot earn the same range of native kills twice.
+// Credit new native high-water progress even before the map name resolves.
+// Unknown map identity never proves a fresh mission or invalidates a valid counter.
+// Preserve the high-water guard across ambiguous reloads.
 // Native totals are aggregate counts, not unique entity identities.
 struct KillStats {
-    bool valid{},baseline{},loaded{},dirty{},deathBaseline{},awaitingRollback{};
+    bool valid{},baseline{},loaded{},dirty{},deathBaseline{},awaitingRollback{},hasObservation{};
     int mission{-1};
     std::uintptr_t identity{};
     std::uint64_t generation{},current{},highWater{},rollbackFrom{},observedDeaths{},session{},campaign{},lifetime{},streak{},streakStarted{},lastKill{},lastPoll{},lastSave{};
@@ -14,7 +15,7 @@ struct KillStats {
 inline void clearKillStreak(KillStats& s){s.streak=s.streakStarted=s.lastKill=0;}
 inline void invalidateKillStats(KillStats& s){s.valid=s.baseline=false;clearKillStreak(s);}
 inline void observeKillDeaths(KillStats& s,std::uint64_t deaths){
-    if(s.deathBaseline&&deaths>s.observedDeaths&&s.mission>=0){
+    if(s.deathBaseline&&deaths>s.observedDeaths&&s.hasObservation){
         if(!s.awaitingRollback)s.rollbackFrom=s.current;
         s.awaitingRollback=s.rollbackFrom>0;
         clearKillStreak(s);
@@ -23,10 +24,10 @@ inline void observeKillDeaths(KillStats& s,std::uint64_t deaths){
 }
 inline void observeKillStats(KillStats& s,std::uintptr_t identity,std::uint64_t generation,
     int mission,std::uint64_t total,std::uint64_t now){
-    if(!identity||mission<0||total>1000000000ULL){invalidateKillStats(s);return;}
-    const bool sameMission=s.mission==mission;
-    if(!sameMission){
-        s.mission=mission;s.highWater=total;s.awaitingRollback=false;s.rollbackFrom=0;
+    if(!identity||total>1000000000ULL){invalidateKillStats(s);return;}
+    const bool newMission=mission>=0&&s.mission>=0&&s.mission!=mission;
+    if(!s.hasObservation||newMission){
+        s.highWater=total;s.awaitingRollback=false;s.rollbackFrom=0;
         clearKillStreak(s);
     }else{
         const bool continuous=s.baseline&&s.identity==identity&&s.generation==generation;
@@ -48,7 +49,10 @@ inline void observeKillStats(KillStats& s,std::uintptr_t identity,std::uint64_t 
             }
         }
     }
-    s.current=total;s.identity=identity;s.generation=generation;s.valid=s.baseline=true;
+    // A temporarily missing name must not discard the last known mission.
+    // First resolution labels the existing baseline; it does not reset credit.
+    if(mission>=0)s.mission=mission;
+    s.current=total;s.identity=identity;s.generation=generation;s.valid=s.baseline=s.hasObservation=true;
 }
 inline float killStreakOpacity(const KillStats& s,std::uint64_t now){
     if(!s.streak||now<s.lastKill||now<s.streakStarted||now-s.lastKill>=1650)return 0.f;

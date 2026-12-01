@@ -64,7 +64,37 @@ int main(){
     observeKillStats(kills,5,5,1,25,3600);
     assert(kills.session==6);
     observeKillStats(kills,5,5,-1,26,3700);
-    assert(!kills.valid&&kills.session==6);
+    assert(kills.valid&&kills.current==26&&kills.session==7&&kills.mission==1);
+    // Unknown map name is not a failure of the independently validated native counter.
+    KillStats unknown{};
+    observeKillStats(unknown,10,1,-1,0,100);
+    assert(unknown.valid&&unknown.session==0);
+    observeKillDeaths(unknown,0);
+    observeKillStats(unknown,10,1,-1,3,200);
+    assert(unknown.valid&&unknown.session==3&&unknown.streak==3);
+    observeKillStats(unknown,10,1,2,4,300);
+    assert(unknown.session==4&&unknown.mission==2);
+    observeKillStats(unknown,10,1,-1,5,400);
+    assert(unknown.session==5&&unknown.mission==2);
+    observeKillDeaths(unknown,1);
+    observeKillStats(unknown,11,2,-1,1,500);
+    observeKillStats(unknown,11,2,-1,5,600);
+    assert(unknown.valid&&unknown.session==5&&!unknown.awaitingRollback);
+    observeKillStats(unknown,11,2,-1,6,700);
+    assert(unknown.session==6);
+    observeKillStats(unknown,12,3,3,0,800);
+    observeKillStats(unknown,12,3,3,1,900);
+    assert(unknown.session==7);
+    KillStats unnamedDeath{};
+    observeKillStats(unnamedDeath,1,1,-1,0,100);
+    observeKillDeaths(unnamedDeath,0);
+    observeKillStats(unnamedDeath,1,1,-1,3,200);
+    observeKillDeaths(unnamedDeath,1);
+    observeKillStats(unnamedDeath,2,2,-1,0,300);
+    observeKillStats(unnamedDeath,2,2,-1,3,400);
+    assert(unnamedDeath.valid&&unnamedDeath.session==3);
+    observeKillStats(unnamedDeath,2,2,-1,4,500);
+    assert(unnamedDeath.session==4);
     // The completed record is permanent, its XR result toast is not.
     assert(!levelResultNoticeVisible(0,20000));
     assert(!levelResultNoticeVisible(10000,9999));

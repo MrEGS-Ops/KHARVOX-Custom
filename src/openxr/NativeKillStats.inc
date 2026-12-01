@@ -60,8 +60,12 @@ void serviceKillStats(bool playable,bool frontMenu,std::uint64_t generation,std:
             const auto prior=k.session;
             const int mission=readCurrentNativeMission(nullptr);
             kharvox::observeKillStats(k,identity,generation,mission,total,now);
-            if(k.session!=prior)log("[KILL-STATS] candidate slot=0 total="+std::to_string(k.current)+" delta="+std::to_string(k.session-prior)+" session="+std::to_string(k.session));
-        }else kharvox::invalidateKillStats(k);
+            if(k.session!=prior)log("[KILL-STATS] candidate slot=0 total="+std::to_string(k.current)+" delta="+std::to_string(k.session-prior)+" session="+std::to_string(k.session)+" mission="+std::to_string(mission));
+        }else{
+            if(k.valid||!k.hasObservation){static std::uint64_t lastFailure{};
+                if(!lastFailure||now-lastFailure>=5000){lastFailure=now;log("[KILL-STATS] native sample unavailable; signature="+std::to_string(nativeKillSignatureVerified()));}}
+            kharvox::invalidateKillStats(k);
+        }
     }
     if(wasBlocked!=k.awaitingRollback)log(std::string("[KILL-STATS] ")+(k.awaitingRollback?"credit blocked: awaiting native rollback":"rollback/new mission confirmed; high-water guard active")+" mission="+std::to_string(k.mission)+" native="+std::to_string(k.current)+" high_water="+std::to_string(k.highWater));
     if(k.dirty&&(!playable||now-k.lastSave>=1000)&&!saveKillStats())k.lastSave=now;
