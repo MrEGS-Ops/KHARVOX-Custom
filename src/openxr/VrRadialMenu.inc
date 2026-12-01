@@ -10,14 +10,14 @@ struct RadialSetting {
 struct RadialGroup { const char* name; std::vector<RadialSetting> settings; };
 const RadialGroup radialGroups[]{
     {"Weapon Grip",{
-        {"Grip calibration",RadialMod::WeaponGrip,130}}},
+        {"Grip Calibrator",RadialMod::WeaponGrip,130}}},
     {"Movement",{
         {"Turn speed",RadialMod::TurnSpeed,130,RadialControl::Stepper},
         {"Reset turn",RadialMod::TurnSpeed,132,RadialControl::Reset},
         {"Physical Crouch",RadialMod::PhysicalCrouch,110,RadialControl::Toggle},
-        {"Set Physical Crouch",RadialMod::PhysicalCrouch,130},
+        {"Crouch Calibrator",RadialMod::PhysicalCrouch,130},
         {"Reset heights",RadialMod::PhysicalCrouch,132,RadialControl::Reset}}},
-    {"HUD / Stats",{{"HUD Display",RadialMod::Stats,5,RadialControl::Toggle},{"Level Summary",RadialMod::Stats,4,RadialControl::Toggle},{"Configure HUD",RadialMod::Stats,1},{"Start level run",RadialMod::Stats,3},{"Run history",RadialMod::Stats,2}}},
+    {"HUD / Stats",{{"HUD Display",RadialMod::Stats,5,RadialControl::Toggle},{"Level Summary",RadialMod::Stats,4,RadialControl::Toggle},{"HUD Layout Editor",RadialMod::Stats,1},{"Start level run",RadialMod::Stats,3},{"Run history",RadialMod::Stats,2}}},
     {"PAINSAW",{}},
     {"Glory Kills",{
         {"Punch Calibrator",RadialMod::PhysicalGloryKills,150},
@@ -27,8 +27,8 @@ const RadialGroup radialGroups[]{
         {"KILLTIME",RadialMod::Killtime,130,RadialControl::Stepper},
         {"Reset KILLTIME",RadialMod::Killtime,132,RadialControl::Reset}}},
     {"Gunslinger",{
-        {"Set holsters",RadialMod::Gunslinger,130},
-        {"Set wheel zones",RadialMod::Gunslinger,131},
+        {"Holster Calibrator",RadialMod::Gunslinger,130},
+        {"Wheel Calibrator",RadialMod::Gunslinger,131},
         {"Reset zones",RadialMod::Gunslinger,132,RadialControl::Reset},
         {"Tutorial",RadialMod::Gunslinger,140,RadialControl::Toggle}}}
 };
