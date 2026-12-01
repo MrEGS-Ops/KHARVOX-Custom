@@ -1,3 +1,4 @@
+#include "../src/openxr/ObjectGripInputOwnershipPolicy.h"
 #include "../src/weapon/QuickHolsterPolicy.h"
 #ifdef NDEBUG
 #undef NDEBUG
@@ -185,5 +186,13 @@ int main(){
  assert(!quickHipSuspendedForTwoHand(false,true,true,false));
  assert(!quickHipSuspendedForTwoHand(false,false,true,true));
  assert(!quickHipSuspendedForTwoHand(false,true,false,false));
+ bool owned=kharvox::objectGripOwnsWeaponGesture(false,true,true,false,true);
+ assert(owned);
+ owned=kharvox::objectGripOwnsWeaponGesture(owned,true,true,false,false);
+ assert(owned);
+ assert(kharvox::objectGripOwnsWeaponGesture(false,true,false,true,false));
+ assert(!kharvox::objectGripOwnsWeaponGesture(owned,true,false,false,false));
+ assert(!kharvox::objectGripOwnsWeaponGesture(false,true,true,false,false));
+ assert(!kharvox::objectGripOwnsWeaponGesture(owned,false,true,true,true));
  return 0;
 }

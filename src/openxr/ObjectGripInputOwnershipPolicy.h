@@ -1,6 +1,11 @@
 #pragma once
 
 namespace kharvox {
+// A prop interaction owns its physical Grip until release.
+inline constexpr bool objectGripOwnsWeaponGesture(bool previous,bool gameplay,
+    bool gripDown,bool attached,bool eligibleGrab) noexcept {
+    return gameplay&&(attached||(gripDown&&(previous||eligibleGrab)));
+}
 // A native movable object is attached to the free hand. Ownership is
 // independent of which hand is the weapon hand and whether calibration is
 // currently visible. Any attached object blocks native equipment/grenade
