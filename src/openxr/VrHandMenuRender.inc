@@ -489,7 +489,7 @@ void paintVrHandMenu() {
                     const auto ranks=kharvox::levelRankedKillRuns(s.levelRecords,key);
                     item.value=ranks.empty()?"--":std::to_string(ranks.front().kills);
                 }else if(i>=7){
-                    const auto value=i==7?(s.levelProgress.armed?(k.session>=s.levelRecordKillBaseline?k.session-s.levelRecordKillBaseline:0):k.current):i==8?k.session:i==9?k.campaign:k.lifetime;
+                    const auto value=i==7?(s.levelProgress.armed?(k.session>=s.levelRecordKillBaseline?k.session-s.levelRecordKillBaseline:0):(k.awaitingRollback?k.rollbackFrom:k.current)):i==8?k.session:i==9?k.campaign:k.lifetime;
                     item.value=i==7&&!k.valid?"--":std::to_string(value);
                 }else{
                     const bool chosenLevel=i==5&&!s.levelProgress.armed&&m.hudRecordSelected>=0&&m.hudRecordSelected<int(kharvox::kCampaignMissions.size());
