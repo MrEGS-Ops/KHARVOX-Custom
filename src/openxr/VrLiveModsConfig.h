@@ -308,7 +308,7 @@ inline constexpr float vrLiveZoneForwardDepth(bool expanded=false) noexcept {
     return expanded?.045f:.03f;
 }
 inline constexpr float vrLiveZoneRearDepth(bool expanded=false) noexcept {
-    return expanded?.185f:.17f;
+    return expanded?.355f:.34f;
 }
 inline constexpr float vrLiveZoneDepth(bool expanded=false) noexcept {
     return vrLiveZoneForwardDepth(expanded)+vrLiveZoneRearDepth(expanded);
