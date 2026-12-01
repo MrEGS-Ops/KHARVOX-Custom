@@ -354,8 +354,7 @@ struct State {
     bool behindHeadWheelActive{};
     bool hudWeaponWheelPresented{}; // HUD pose lifetime, independent of hand side
     int behindHeadWheelSide{-1}; // 0 right, 1 left
-    bool wheelGripLatched{};
-    bool wheelSelectionFrozen{};
+    kharvox::GestureWheelSelection wheelSelection{};
     kharvox::BackWeaponKind gestureWheelOriginalWeapon{kharvox::BackWeaponKind::Unknown};
     kharvox::GestureWheelCancelDrain wheelCancelDrain{};
     std::uint64_t wheelTurnGuardUntilMs{};
@@ -3854,7 +3853,7 @@ void updateGameplayActions(XrTime displayTime){
         }
         KharvoxWeaponSetWheelPresentationActive(false);
         s.behindHeadWheelActive=false;s.behindHeadWheelSide=-1;
-        s.wheelGripLatched=false;s.wheelSelectionFrozen=false;
+        s.wheelSelection={};
         s.wheelCancelDrain.reset();
         // No delayed weapon-restore path.
         s.wheelWeaponGripSuppressedUntilRelease=false;
@@ -4301,16 +4300,14 @@ void updateGameplayActions(XrTime displayTime){
         const bool wheelGripHeld=selectedSide==0
             ?readFloatAction(s.rightWeaponGrip)>.55f
             :selectedSide==1&&readFloatAction(s.leftWeaponGrip)>.55f;
-        if(wheelGripHeld&&(inside||s.behindHeadWheelActive))s.wheelGripLatched=true;
-        if(!wheelGripHeld)s.wheelGripLatched=false;
-        // Exit always closes the wheel. Grip HELD on exit confirms; no Grip
-        // cancels and restores the weapon selected before opening.
+        // Entry always opens the wheel, even if Grip is already held.
+        // Only a fresh in-zone press on a valid sector can arm a draw.
         behindHeadWheelRequested=selectedSide>=0&&inside;
         if(behindHeadWheelRequested&&!s.behindHeadWheelActive){
             kharvox::gunslingerCancelPending(s.gunslingerTutorial);
             s.motionWheelState={}; // fresh anchor on each opening (drift reset)
             s.wheelClicks={};
-            s.wheelSelectionFrozen=false;
+            s.wheelSelection.begin(wheelGripHeld);
             s.wheelCancelDrain.reset();
             s.gestureWheelOriginalWeapon=backWeaponKindFromActive(KharvoxWeaponCurrentKind());
             // No delayed weapon-restore path.
@@ -4318,14 +4315,14 @@ void updateGameplayActions(XrTime displayTime){
                 +(selectedSide==0?"RIGHT":"LEFT")+" zone ENTER -> open, anchor reset");
         }
         const auto exitAction=kharvox::classifyGestureWheelExit(
-            s.behindHeadWheelActive,behindHeadWheelRequested,wheelGripHeld);
+            s.behindHeadWheelActive,behindHeadWheelRequested,wheelGripHeld,s.wheelSelection.locked);
         if(exitAction==kharvox::GestureWheelExit::Cancel){
             kharvox::gunslingerCancelPending(s.gunslingerTutorial);
             // DO NOT switch back after 300ms: that was the visible flicker.
             // Neutralize selection while the native wheel remains pressed,
             // then release only after the neutral frames were submitted.
             s.wheelCancelDrain.cancel(s.gestureWheelOriginalWeapon);
-            log(std::string("[WEAPON-WHEEL] zone EXIT without Grip -> ")
+            log(std::string("[WEAPON-WHEEL] zone EXIT without valid selection -> ")
                 +(s.wheelCancelDrain.originalSector.valid
                     ?"pre-position previous weapon while wheel held, then release"
                     :"special/unknown weapon has no wheel sector; fallback neutral"));
@@ -4333,14 +4330,13 @@ void updateGameplayActions(XrTime displayTime){
             // No delayed weapon-restore path.
             log("[WEAPON-WHEEL] zone EXIT with Grip -> CONFIRM");
         }
-        if(!behindHeadWheelRequested&&s.behindHeadWheelActive
-            &&wheelGripHeld&&selectedSide>=0){
+        if(exitAction==kharvox::GestureWheelExit::Confirm&&selectedSide>=0){
             // Wheel selects active weapon hand; it does NOT assign a hip slot.
             // Either empty hip can stow without opening the wheel.
             // Wheel hand is selected by the completed physical pull only.
             s.quickHipPendingTransfer={}; // An explicit wheel selection wins.
             selectPhysicalWeaponHand(selectedSide==1,"confirmed behind-head wheel");
-            if(s.wheelSelectionFrozen)
+            if(s.wheelSelection.locked)
                 kharvox::gunslingerExpectWheel(s.gunslingerTutorial,selectedSide,
                     kharvox::gunslingerWheelTarget(s.frozenWheelStick.x,s.frozenWheelStick.y),GetTickCount64());
             // The same physical Grip that confirms a wheel pull must not
@@ -4358,12 +4354,12 @@ void updateGameplayActions(XrTime displayTime){
         if(!behindHeadWheelRequested){
             s.gunslingerTutorial.wheelSelectionLocked=false;
             s.motionWheelState={};
-            s.wheelGripLatched=false;s.wheelSelectionFrozen=false;
+            s.wheelSelection={};
         }
     }else{
         s.behindHeadWheelActive=false;s.behindHeadWheelSide=-1;
         s.motionWheelState={};
-        s.wheelGripLatched=false;s.wheelSelectionFrozen=false;
+        s.wheelSelection={};
         s.wheelCancelDrain.reset();
         s.headZoneEntered={};
         if(!gameplay||!anyGestureWheelEnabled)kharvox::gunslingerCancelPending(s.gunslingerTutorial);
@@ -4961,18 +4957,20 @@ void updateGameplayActions(XrTime displayTime){
         const bool gestureGripDown=s.behindHeadWheelSide==0
             ?readFloatAction(s.rightWeaponGrip)>.55f
             :s.behindHeadWheelSide==1&&readFloatAction(s.leftWeaponGrip)>.55f;
-        if(weaponWheelActive&&s.behindHeadWheelActive&&gestureGripDown){
-            if(!s.wheelSelectionFrozen){
+        if(weaponWheelActive&&s.behindHeadWheelActive){
+            const auto target=kharvox::gunslingerWheelTarget(wheelSelectionStick.x,wheelSelectionStick.y);
+            if(s.wheelSelection.update(gestureGripDown,wheelInput.trackingValid
+                &&wheelOutput.stickActive&&target!=kharvox::BackWeaponKind::Unknown)){
                 s.frozenWheelStick=wheelSelectionStick;
-                s.wheelSelectionFrozen=true;
-                log("[WEAPON-WHEEL] Grip held -> sector LOCKED");
+                log("[WEAPON-WHEEL] fresh Grip -> valid sector LOCKED");
             }
-            wheelSelectionStick=s.frozenWheelStick;
-            kharvox::gunslingerPreviewWheelLock(s.gunslingerTutorial,s.behindHeadWheelSide,
-                kharvox::gunslingerWheelTarget(s.frozenWheelStick.x,s.frozenWheelStick.y),
-                wheelInput.trackingValid);
+            if(s.wheelSelection.locked){
+                wheelSelectionStick=s.frozenWheelStick;
+                kharvox::gunslingerPreviewWheelLock(s.gunslingerTutorial,s.behindHeadWheelSide,
+                    kharvox::gunslingerWheelTarget(s.frozenWheelStick.x,s.frozenWheelStick.y),true);
+            }else s.gunslingerTutorial.wheelSelectionLocked=false;
         }else{
-            s.wheelSelectionFrozen=false;
+            s.wheelSelection={};
             s.gunslingerTutorial.wheelSelectionLocked=false;
         }
         if(!stickOwned&&s.motionWheelState.stickWasActive)
@@ -4997,7 +4995,7 @@ void updateGameplayActions(XrTime displayTime){
         s.wheelClicks[1-hapticHand]={};
         if(!weaponWheelActive||(!stickOwnsSelection&&!wheelInput.trackingValid))
             s.wheelClicks={};
-        else if(!s.wheelSelectionFrozen
+        else if(!s.wheelSelection.locked
             &&(stickOwnsSelection?stickClick:wheelOutput.triggerHapticPulse))
             kharvox::queueControllerClick(s.wheelClicks[hapticHand],GetTickCount64());
     }

@@ -6,11 +6,23 @@
 #include <cmath>
 int main(){
     using namespace kharvox;
-    assert(classifyGestureWheelExit(false,true,false)==GestureWheelExit::None);
-    assert(classifyGestureWheelExit(true,true,false)==GestureWheelExit::None);
-    assert(classifyGestureWheelExit(true,true,true)==GestureWheelExit::None);
-    assert(classifyGestureWheelExit(true,false,false)==GestureWheelExit::Cancel);
-    assert(classifyGestureWheelExit(true,false,true)==GestureWheelExit::Confirm);
+    assert(classifyGestureWheelExit(false,true,false,false)==GestureWheelExit::None);
+    assert(classifyGestureWheelExit(true,true,false,false)==GestureWheelExit::None);
+    assert(classifyGestureWheelExit(true,true,true,true)==GestureWheelExit::None);
+    assert(classifyGestureWheelExit(true,false,false,false)==GestureWheelExit::Cancel);
+    assert(classifyGestureWheelExit(true,false,true,true)==GestureWheelExit::Confirm);
+    GestureWheelSelection selection{};
+    selection.begin(true); // Grip held before entry
+    assert(!selection.update(true,true)&&!selection.locked);
+    assert(classifyGestureWheelExit(true,false,true,selection.locked)==GestureWheelExit::Cancel);
+    assert(!selection.update(false,true));
+    assert(!selection.update(true,false)&&!selection.locked); // neutral press
+    assert(!selection.update(true,true)&&!selection.locked);
+    assert(!selection.update(false,true));
+    assert(selection.update(true,true)&&selection.locked); // deliberate press
+    assert(classifyGestureWheelExit(true,false,true,selection.locked)==GestureWheelExit::Confirm);
+    assert(!selection.update(false,true)&&!selection.locked);
+    assert(classifyGestureWheelExit(true,false,false,selection.locked)==GestureWheelExit::Cancel);
     assert(wheelMovementSide(0,1)==0);
     assert(wheelMovementSide(1,0)==1);
     assert(wheelMovementSide(-1,1)==1);

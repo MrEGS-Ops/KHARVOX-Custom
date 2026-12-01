@@ -376,6 +376,10 @@ bool saveVrLiveSettings(bool physicalCalibration=false,bool rightHand=true){
 }
 void openVrLiveCapture(kharvox::VrLiveCapture capture){
     auto& m=s.vrHandMenu;
+    if(!kharvox::vrLiveIsGunslingerCapture(m.liveCapture)||!kharvox::vrLiveIsGunslingerCapture(capture)){
+        m.holsterHeadReference=m.holsterHeadAligned=false;m.holsterHeadStableSince=0;
+        m.holsterYawError=m.holsterPitchError=0.f;
+    }
     m.liveCapture=capture;
     m.previewValid=false;
     m.gunslingerZoneDraftValid=kharvox::vrLiveIsGunslingerCapture(capture);
@@ -398,6 +402,23 @@ void updateVrLiveZoneDraft(){
     const auto target=m.liveCapture;
     m.gunslingerZoneMoving=false;
     if(!kharvox::vrLiveIsGunslingerCapture(target))return;
+    // Keep a single level-head reference across all four stages.
+    const auto now=GetTickCount64();
+    const bool headValid=s.head.valid&&s.trackingHeadPositionValid&&s.headZeroPositionValid;
+    m.holsterPitchError=headValid?s.head.pitch:0.f;
+    if(!m.holsterHeadReference&&headValid&&std::abs(s.head.pitch)<=5.f&&std::abs(s.head.roll)<=7.f){
+        if(!m.holsterHeadStableSince||std::abs(wrapDegrees(s.head.yaw-m.holsterReferenceYaw))>3.f
+            ||std::abs(s.trackingHeadPosition.y-m.holsterReferenceHeight)>.035f){
+            m.holsterHeadStableSince=now;m.holsterReferenceYaw=s.head.yaw;
+            m.holsterReferenceHeight=s.trackingHeadPosition.y;
+        }
+        if(now-m.holsterHeadStableSince>=400)m.holsterHeadReference=true;
+    }else if(!m.holsterHeadReference)m.holsterHeadStableSince=0;
+    m.holsterYawError=m.holsterHeadReference&&headValid?wrapDegrees(s.head.yaw-m.holsterReferenceYaw):0.f;
+    m.holsterHeadAligned=m.holsterHeadReference&&headValid
+        &&std::abs(m.holsterYawError)<=8.f&&std::abs(s.head.pitch)<=7.f
+        &&std::abs(s.head.roll)<=7.f&&std::abs(s.trackingHeadPosition.y-m.holsterReferenceHeight)<=.08f;
+    if(!m.holsterHeadAligned){m.gunslingerZonePreviewCue={};return;}
     const bool right=target==VrLiveCapture::HipRight
         ||target==VrLiveCapture::WheelRight;
     // Live OpenXR action state is read here, independently of the local
@@ -472,6 +493,7 @@ void captureVrLivePosition(){
     const bool crouch=capture==VrLiveCapture::CrouchStanding
         ||capture==VrLiveCapture::CrouchLowered;
     if(!crouch){
+        if(!m.holsterHeadAligned){m.message="Stand straight and return to the alignment dot before saving.";return;}
         if(!m.gunslingerZoneDraftValid){
             m.message="No valid zone preview. Nothing saved.";return;
         }

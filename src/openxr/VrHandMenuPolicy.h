@@ -545,6 +545,9 @@ struct VrHandMenuState {
     VrLivePoint gunslingerZoneDraft{}; // temporary position; matching physical trigger commits
     bool gunslingerZoneDraftValid{};
     bool gunslingerZoneMoving{}; // true only while matching Grip held
+    bool holsterHeadReference{},holsterHeadAligned{};
+    float holsterReferenceYaw{},holsterReferenceHeight{},holsterYawError{},holsterPitchError{};
+    std::uint64_t holsterHeadStableSince{};
     VrZonePreviewCue gunslingerZonePreviewCue{};
 
     bool autoSelectingWeapon{};

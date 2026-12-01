@@ -415,7 +415,7 @@ int main(){
     assert(vrLiveLoad(sessionFile.string(),loadedSession));
     assert(loadedSession.sessionTimerEnabled);
     assert(loadedSession.sessionTimerCorner==sessionDisplay.sessionTimerCorner);
-    assert(!loadedSession.campaignTimerEnabled);
+    assert(loadedSession.campaignTimerEnabled);
     std::error_code sessionFileError;
     std::filesystem::remove(sessionFile,sessionFileError);
     resetCampaignRunTime(run);

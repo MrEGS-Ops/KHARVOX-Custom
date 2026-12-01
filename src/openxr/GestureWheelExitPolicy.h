@@ -3,9 +3,21 @@
 #include <cstdint>
 namespace kharvox {
 enum class GestureWheelExit { None, Confirm, Cancel };
-inline GestureWheelExit classifyGestureWheelExit(bool previouslyOpen,bool stillInZone,bool gripHeld) {
+// A fresh press on a valid sector is the only way to arm a draw.
+struct GestureWheelSelection {
+    bool gripWasDown{},locked{};
+    void begin(bool gripHeld){gripWasDown=gripHeld;locked=false;}
+    bool update(bool gripHeld,bool validSector){
+        const bool pressed=gripHeld&&!gripWasDown;
+        gripWasDown=gripHeld;
+        if(!gripHeld)locked=false;
+        if(pressed&&validSector){locked=true;return true;}
+        return false;
+    }
+};
+inline GestureWheelExit classifyGestureWheelExit(bool previouslyOpen,bool stillInZone,bool gripHeld,bool selected) {
     if(!previouslyOpen||stillInZone)return GestureWheelExit::None;
-    return gripHeld?GestureWheelExit::Confirm:GestureWheelExit::Cancel;
+    return gripHeld&&selected?GestureWheelExit::Confirm:GestureWheelExit::Cancel;
 }
 // Side zero RIGHT, side one LEFT. The OPENING hand owns physical motion.
 inline int wheelMovementSide(int openedSide,int fallbackWeaponSide){

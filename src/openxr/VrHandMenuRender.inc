@@ -1488,8 +1488,23 @@ void paintVrHandMenu() {
         const bool hip=m.liveCapture==kharvox::VrLiveCapture::HipRight||m.liveCapture==kharvox::VrLiveCapture::HipLeft;
         const std::string heading=object?"OBJECT GRIP / "+s.objectGripName:zone?std::string("HOLSTER CALIBRATOR / ")+(rightZone?"RIGHT ":"LEFT ")+(hip?"HIP HOLSTER":"WEAPON WHEEL"):crouch?"PHYSICAL CROUCH":std::string("WEAPON GRIP / ")+m.weapon()+" / "+(m.rightHand?"RIGHT ":"LEFT ")+(primary?"PRIMARY":"SUPPORT");
         wrap(guideX+14,top+8,guideW-28,38,heading,RGB(84,233,214));
+        if(zone){
+            // Alignment indicator in the guide: moving dot represents yaw/pitch
+            // error, not a head-locked target pretending to track world direction.
+            const int cx=guideX+guideW-65,cy=top+68;
+            const auto color=m.holsterHeadAligned?RGB(128,255,177):RGB(255,190,84);
+            fill(cx-35,cy-29,70,58,RGB(30,42,50));
+            fill(cx-2,cy-17,4,34,RGB(70,87,97));
+            fill(cx-17,cy-2,34,4,RGB(70,87,97));
+            const int dx=int(std::clamp(m.holsterYawError*2.f,-29.f,29.f));
+            const int dy=int(std::clamp(m.holsterPitchError*2.f,-22.f,22.f));
+            fill(cx+dx-4,cy+dy-4,9,9,color);
+        }
         const std::string instruction=object?(s.supportGripPressed?"Grip held: walk and align hand to frozen object; release to lock":"Sticks fine-tune; offhand trigger = 5 cm; hold Grip to freeze")
-            :zone?(m.gunslingerZoneMoving?"Move hand; release Grip to freeze":std::string("Hold ")+(rightZone?"RIGHT":"LEFT")+" Grip to move; release, then move out/in to test")
+            :zone?(!m.holsterHeadReference?"Stand straight. Look forward until dot turns green."
+                :!m.holsterHeadAligned?"Return head to green dot. Calibration paused."
+                :m.gunslingerZoneMoving?"Keep head still; move hand, release Grip to freeze."
+                :std::string("Keep head still. Hold ")+(rightZone?"RIGHT":"LEFT")+" Grip to move; release to test.")
             :crouch?(m.liveCapture==kharvox::VrLiveCapture::CrouchStanding?"Stand normally; RT captures standing height":"Crouch to target height; RT saves both heights")
             :m.weaponCalibrationStage==3?(m.calibrationStartedLeft
                 ?"Left-handed profiles saved. RT: calibrate right-handed weapon; LT or B: finish"
@@ -1497,7 +1512,7 @@ void paintVrHandMenu() {
             :!m.previewValid?"Waiting for valid controller tracking"
             :primary?(m.calibrationGripHeld?"Rotate weapon hand; release Grip to lock":"Left stick: horizontal / depth; right stick: height; hold Grip to rotate")
             :"Move support hand into desired grip position";
-        calibrationText(guideX+14,top+48,guideW-28,50,instruction);
+        calibrationText(guideX+14,top+48,guideW-(zone?120:28),50,instruction);
         SelectObject(dc,regular);
         calibrationText(guideX+14,top+104,guideW-28,50,object?"RT: SAVE   B: CANCEL / DROP   GRIP + OFFHAND TRIGGER: RESET":m.weaponCalibrationStage==3?(m.calibrationStartedLeft?"RT: CONTINUE   LT / B: FINISH":"LT: CONTINUE   RT / B: FINISH"):(zone&&m.combinedHolster)?(rightZone?"RT: SAVE / NEXT   A: SKIP   B: FINISH":"LT: SAVE / NEXT   A: SKIP   B: FINISH"):(zone?!rightZone:!crouch&&!m.rightHand)?"LT: SAVE / NEXT    B: CANCEL CURRENT STAGE":"RT: SAVE / NEXT    B: CANCEL CURRENT STAGE");
     }
