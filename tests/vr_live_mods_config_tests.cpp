@@ -24,8 +24,8 @@ int main(){
     const VrLivePoint p{.3f,-.8f,.2f};
     const auto roundtrip=vrSpatialToLocal(frame,vrSpatialToTracking(frame,p));
     assert(std::abs(p.x-roundtrip.x)<.001f&&std::abs(p.z-roundtrip.z)<.001f);
-    assert(vrSpatialInside(p,p,false));
-    assert(!vrSpatialInside({p.x+.26f,p.y,p.z},p,false));
+    assert(vrLiveZoneInside(p,p,false));
+    assert(!vrLiveZoneInside({p.x+.26f,p.y,p.z},p,false));
     VrLiveSettings s{};
     assert(vrLiveValidSettings(s));
     assert(s.enabledOverrides[2]==1&&s.enabledOverrides[5]==1);
@@ -53,18 +53,28 @@ int main(){
     assert(std::abs(hips[1].x-.0193224f)<.0000001f);
     assert(std::abs(hips[1].y-.0286265f)<.0000001f);
     assert(std::abs(hips[1].z+.1343255f)<.0000001f);
-    assert(vrLiveHipInside({.315f,-.76f,.225f},false,s.hipShift[0]));
+    assert(vrLiveHipInside(vrLiveZoneCenter(s,VrLiveCapture::HipRight),false,s.hipShift[0]));
     for(int side=0;side<2;++side){
         const auto c=vrLiveShiftedPoint(vrLiveHipDefaultCenter(),s.hipShift[side]);
-        for(auto delta:{VrLivePoint{.24f,0,0},VrLivePoint{0,.24f,0},VrLivePoint{0,0,.24f}})
+        for(auto delta:{VrLivePoint{.24f,0,0},VrLivePoint{0,.24f,0},VrLivePoint{0,0,.029f}})
             assert(vrLiveHipInside(vrLiveShiftedPoint(c,delta),false,s.hipShift[side]));
-        for(auto delta:{VrLivePoint{.26f,0,0},VrLivePoint{0,.26f,0},VrLivePoint{0,0,.26f},VrLivePoint{.18f,.18f,0}}){
+        for(auto delta:{VrLivePoint{.26f,0,0},VrLivePoint{0,.26f,0},VrLivePoint{0,0,.04f},VrLivePoint{.18f,.18f,0}}){
             assert(!vrLiveHipInside(vrLiveShiftedPoint(c,delta),false,s.hipShift[side]));
             assert(vrLiveHipInside(vrLiveShiftedPoint(c,delta),true,s.hipShift[side]));
         }
         assert(!vrLiveHipInside(vrLiveShiftedPoint(c,{.33f,0,0}),true,s.hipShift[side]));
+        assert(!vrLiveHipInside(vrLiveShiftedPoint(c,{0,0,-.05f}),true,s.hipShift[side]));
+        assert(!vrLiveHipInside(vrLiveShiftedPoint(c,{0,0,.10f}),false,s.hipShift[side]));
     }
     assert(vrLiveWheelInside({.20f,.09f,.3075f},false,s.wheelShift[1]));
+    for(int side=0;side<2;++side){
+        const auto c=vrLiveShiftedPoint(vrLiveWheelDefaultCenter(),s.wheelShift[side]);
+        assert(vrLiveWheelInside(vrLiveShiftedPoint(c,{.24f,0,.029f}),false,s.wheelShift[side]));
+        assert(!vrLiveWheelInside(vrLiveShiftedPoint(c,{0,0,-.031f}),false,s.wheelShift[side]));
+        assert(vrLiveWheelInside(vrLiveShiftedPoint(c,{0,0,-.04f}),true,s.wheelShift[side]));
+        assert(!vrLiveWheelInside(vrLiveShiftedPoint(c,{0,0,-.046f}),true,s.wheelShift[side]));
+        assert(!vrLiveWheelInside(vrLiveShiftedPoint(c,{.2f,.2f,0}),false,s.wheelShift[side]));
+    }
     // Preview starts at the saved zone. A held Grip snaps to the tracked
     // controller centre (not a delta from old holster placement); release
     // keeps the last draft, and no saved shifts are changed until Save.

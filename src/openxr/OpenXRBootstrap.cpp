@@ -4269,7 +4269,7 @@ void updateGameplayActions(XrTime displayTime){
             const auto point=gunslingerHandPoint(controller,side==0);
             const auto& cfg=gunslingerPositionSettings();
             if(s.vrHandMenu.spatialZoneLock)
-                return kharvox::vrSpatialInside(point,kharvox::vrLiveZoneCenter(cfg,
+                return kharvox::vrLiveZoneInside(point,kharvox::vrLiveZoneCenter(cfg,
                     side==0?kharvox::VrLiveCapture::WheelRight:kharvox::VrLiveCapture::WheelLeft),active);
             return kharvox::vrLiveWheelInside(point,active,cfg.wheelShift[side]);
         };
@@ -9492,7 +9492,7 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
     std::array<kharvox::hands::ObjectDiscoveryRing,32> discoveryRings{};
     unsigned discoveryRingCount{};
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-    if(s.vrHandMenu.objectDiscoveryActive()&&handGameplayActive
+    if(s.vrHandMenu.objectDiscovery.enabled&&handGameplayActive
        &&s.headZeroValid&&s.headZeroPositionValid
        &&!controllerOnlyLocked.load(std::memory_order_acquire)){
         KharvoxObjectDiscoverySnapshot points{};
@@ -10439,10 +10439,7 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
     // Visualise the current zone before placing it in the normal Gunslinger
     // settings. During placement the unsaved draft follows held Grip and
     // freezes at the last valid position on release; matching trigger commits.
-    // Three orthogonal planes form the simple X/Y/Z zone reference:
-    // XY vertical, XZ horizontal face-up, YZ vertical facing inward.
-    // Each ring uses the native zone's full extent on its two axes.
-    // No diagonal rings; no change to native rectangular detection.
+    // Two circular end faces and two side outlines show the cylinder's actual entry bounds.
     std::array<XrCompositionLayerQuad,8> gunslingerZoneLayers{};
     uint32_t gunslingerZoneLayerCount{};
     const auto& zm=s.vrHandMenu;
@@ -10458,7 +10455,6 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
         const std::array<C,4> targets{C::HipRight,C::HipLeft,C::WheelRight,C::WheelLeft};
         for(unsigned zone=0;zone<(zoneInvestigating?4u:1u);++zone){
         const auto target=zoneInvestigating?targets[zone]:zm.liveCapture;
-        const bool hip=target==C::HipRight||target==C::HipLeft;
         const bool right=target==C::HipRight||target==C::WheelRight;
         const auto zoneCenter=zoneCapturing&&zm.gunslingerZoneDraftValid
             ?zm.gunslingerZoneDraft:kharvox::vrLiveZoneCenter(gunslingerPositionSettings(),target);
@@ -10481,41 +10477,34 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
             centerWorld=addVector(s.trackingHeadPosition,{p.x,p.y,p.z});
             zoneRotation=yawQuaternion(zm.spatialFrame.yaw);
         }
-        const float diameter=2.f*kharvox::vrLiveHipRadius();
-        const bool spherical=hip||zm.spatialZoneLock;
-        const float width=spherical?diameter:.48f,height=spherical?diameter:.54f,
-            depth=spherical?diameter:.585f;
-        // Orthogonal wireframe rings only: XY, XZ, and YZ.
-        // Hip rings use the same spherical entry diameter as hit detection;
-        // the existing wheel dimensions remain unchanged.
-        // XZ faces UP so the hip-zone circle remains visible looking down.
-        std::array<XrQuaternionf,3> ringOrientations{{
-            {0.f,0.f,0.f,1.f},                                  // XY
-            {-.70710678118f,0.f,0.f,.70710678118f},          // XZ
-            {0.f,right?-.70710678118f:.70710678118f,0.f,
-                 .70710678118f}                               // YZ inward-facing
+        const float diameter=2.f*kharvox::vrLiveZoneRadius();
+        const float halfDepth=kharvox::vrLiveZoneHalfDepth();
+        // Atlas top: circular rim, bottom: rectangular axial silhouette.
+        // Texture stroke centre is .91 of the quad size; compensate so the
+        // visible line corresponds to the exact activation boundary.
+        constexpr float rimScale=1.f/.91f;
+        const std::array<XrQuaternionf,4> orientations{{
+            {0.f,0.f,0.f,1.f},{0.f,1.f,0.f,0.f},
+            {-.70710678118f,0.f,0.f,.70710678118f},
+            {0.f,.70710678118f,0.f,.70710678118f}
         }};
-        std::array<XrExtent2Df,3> ringSizes{{
-            {width,height},                                   // XY
-            {width,depth},                                    // XZ
-            {depth,height}                                    // YZ
+        const std::array<XrExtent2Df,4> sizes{{
+            {diameter*rimScale,diameter*rimScale},{diameter*rimScale,diameter*rimScale},
+            {diameter*rimScale,2.f*halfDepth*rimScale},{2.f*halfDepth*rimScale,diameter*rimScale}
         }};
-        for(size_t ring=0;ring<(zoneInvestigating?2u:3u);++ring){
-            const auto axis=ringOrientations[ring];
-            const auto crossSection=ringSizes[ring];
-            auto& marker=gunslingerZoneLayers[gunslingerZoneLayerCount];
+        for(size_t ring=0;ring<(zoneInvestigating?2u:4u);++ring){
+            auto& marker=gunslingerZoneLayers[gunslingerZoneLayerCount++];
             marker=XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
             marker.layerFlags=XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
             marker.space=s.space;
             marker.eyeVisibility=XR_EYE_VISIBILITY_BOTH;
             marker.subImage.swapchain=gunslingerZonePreview.handle;
-            marker.subImage.imageRect={{0,0},{
-                static_cast<int32_t>(gunslingerZonePreview.width),
-                static_cast<int32_t>(gunslingerZonePreview.height)}};
-            marker.pose.position=centerWorld;
-            marker.pose.orientation=multiply(zoneRotation,axis);
-            marker.size=crossSection;
-            ++gunslingerZoneLayerCount;
+            const auto tile=static_cast<int32_t>(gunslingerZonePreview.width);
+            marker.subImage.imageRect={{0,ring<2?0:tile},{tile,tile}};
+            marker.pose.position=ring<2?addVector(centerWorld,rotateVector(zoneRotation,
+                {0.f,0.f,ring==0?halfDepth:-halfDepth})):centerWorld;
+            marker.pose.orientation=multiply(zoneRotation,orientations[ring]);
+            marker.size=sizes[ring];
         }
         }
     }

@@ -301,28 +301,24 @@ inline bool vrLiveValidSettings(const VrLiveSettings& s) {
 inline VrLivePoint vrLiveShiftedPoint(VrLivePoint p,VrLivePoint shift) {
     return {p.x+shift.x,p.y+shift.y,p.z+shift.z};
 }
-inline bool vrLiveInsideBounds(VrLivePoint p,VrLivePoint lo,VrLivePoint hi,
-                               VrLivePoint shift) {
-    return p.x>=lo.x+shift.x&&p.x<=hi.x+shift.x
-        &&p.y>=lo.y+shift.y&&p.y<=hi.y+shift.y
-        &&p.z>=lo.z+shift.z&&p.z<=hi.z+shift.z;
-}
-// Spherical hip entry zone replaces the old 39 x 56 x 41 cm box.
-// 25 cm radius balances its previous half-extents; 7 cm radial hysteresis
-// prevents boundary chatter without moving any saved centre.
-inline constexpr float vrLiveHipRadius(bool expanded=false) noexcept {
+// Shared body-local, upright cylinder. X/Y is the circular face, Z is
+// front-to-back thickness. Narrow axial hysteresis avoids reintroducing
+// the old sphere's forward reach. Saved centres and shifts are unchanged.
+inline constexpr float vrLiveZoneRadius(bool expanded=false) noexcept {
     return expanded?.32f:.25f;
 }
+inline constexpr float vrLiveZoneHalfDepth(bool expanded=false) noexcept {
+    return expanded?.045f:.03f;
+}
+inline bool vrLiveZoneInside(VrLivePoint p,VrLivePoint c,bool expanded) noexcept {
+    const float x=p.x-c.x,y=p.y-c.y,z=p.z-c.z,r=vrLiveZoneRadius(expanded);
+    return x*x+y*y<=r*r&&std::abs(z)<=vrLiveZoneHalfDepth(expanded);
+}
 inline bool vrLiveHipInside(VrLivePoint p,bool expanded,VrLivePoint shift){
-    const auto c=vrLiveShiftedPoint(vrLiveHipDefaultCenter(),shift);
-    const float x=p.x-c.x,y=p.y-c.y,z=p.z-c.z,r=vrLiveHipRadius(expanded);
-    return x*x+y*y+z*z<=r*r;
+    return vrLiveZoneInside(p,vrLiveShiftedPoint(vrLiveHipDefaultCenter(),shift),expanded);
 }
 inline bool vrLiveWheelInside(VrLivePoint p,bool expanded,VrLivePoint shift){
-    return vrLiveInsideBounds(p,
-        expanded?VrLivePoint{-.16f,-.35f,-.13f}:VrLivePoint{-.04f,-.18f,.015f},
-        expanded?VrLivePoint{.66f,.54f,.86f}:VrLivePoint{.44f,.36f,.60f},
-        shift);
+    return vrLiveZoneInside(p,vrLiveShiftedPoint(vrLiveWheelDefaultCenter(),shift),expanded);
 }
 // Gunslinger calibration previews use the same head-relative zone coordinates
 // as live detection. During a Grip drag only the temporary draft changes.
@@ -389,10 +385,6 @@ inline VrLivePoint vrSpatialToLocal(const VrSpatialZoneLock& f,VrLivePoint p) no
 inline VrLivePoint vrSpatialToTracking(const VrSpatialZoneLock& f,VrLivePoint p) noexcept {
     return {f.cosine*p.x+f.sine*p.z,p.y,-f.sine*p.x+f.cosine*p.z};
 }
-inline bool vrSpatialInside(VrLivePoint p,VrLivePoint c,bool expanded) noexcept {
-    const float x=p.x-c.x,y=p.y-c.y,z=p.z-c.z,r=vrLiveHipRadius(expanded);
-    return x*x+y*y+z*z<=r*r;
-}
 inline bool vrLiveUpdateZoneDraft(VrLivePoint& draft,bool gripHeld,bool tracked,
                                   VrLivePoint controllerRelative,VrLiveCapture target) noexcept {
     // On the FIRST valid tracked Grip frame, the preview immediately
@@ -417,11 +409,7 @@ inline bool vrLiveZonePreviewEnter(VrZonePreviewCue& state,VrLiveCapture target,
         ||!std::isfinite(draft.x)||!std::isfinite(draft.y)||!std::isfinite(draft.z)){
         state={};return false;
     }
-    const bool hip=target==VrLiveCapture::HipRight||target==VrLiveCapture::HipLeft;
-    const auto centre=hip?vrLiveHipDefaultCenter():vrLiveWheelDefaultCenter();
-    const VrLivePoint shift{draft.x-centre.x,draft.y-centre.y,draft.z-centre.z};
-    const bool inside=hip?vrLiveHipInside(hand,state.sampled&&state.inside,shift)
-        :vrLiveWheelInside(hand,state.sampled&&state.inside,shift);
+    const bool inside=vrLiveZoneInside(hand,draft,state.sampled&&state.inside);
     const bool entry=state.sampled&&!state.inside&&inside;
     state={true,inside};
     return entry;

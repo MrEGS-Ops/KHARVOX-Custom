@@ -448,7 +448,7 @@ void updateVrLiveZoneDraft(){
         auto& cue=m.gunslingerZonePreviewCue;
         if(gripHeld||!m.gunslingerZoneDraftValid)cue={};
         else{
-            const bool inside=kharvox::vrSpatialInside(point,m.gunslingerZoneDraft,cue.sampled&&cue.inside);
+            const bool inside=kharvox::vrLiveZoneInside(point,m.gunslingerZoneDraft,cue.sampled&&cue.inside);
             entered=cue.sampled&&!cue.inside&&inside;cue={true,inside};
         }
     }else entered=kharvox::vrLiveZonePreviewEnter(m.gunslingerZonePreviewCue,target,

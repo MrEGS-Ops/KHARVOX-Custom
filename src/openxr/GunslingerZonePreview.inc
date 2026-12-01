@@ -1,7 +1,4 @@
-// Transparent circular-stroke texture used by three perpendicular OpenXR
-// world-space quads in the normal Gunslinger zone calibration preview.
-// XY / XZ / YZ cross at the same centre; XZ is visible looking downward.
-// This visual guide never changes the native rectangular activation area.
+// Shared cylinder preview atlas: circular end-cap rim and rectangular side outline.
 bool initializeGunslingerZonePreview(const std::vector<int64_t>& formats) {
     if (gunslingerZonePreviewReady) return true;
     auto& vk = s.vk;
@@ -14,13 +11,13 @@ bool initializeGunslingerZonePreview(const std::vector<int64_t>& formats) {
     std::vector<unsigned char> pixels;
     UINT width{}, height{};
     // Fully transparent centre and corners, thin low-opacity circumference.
-    width=height=128;
+    width=128;height=256;
     pixels.resize(size_t(width)*height*4);
     for(UINT y=0;y<height;++y)for(UINT x=0;x<width;++x){
         const float nx=(float(x)+.5f)/float(width)*2.f-1.f;
-        const float ny=(float(y)+.5f)/float(height)*2.f-1.f;
+        const float ny=(float(y%width)+.5f)/float(width)*2.f-1.f;
         const auto p=(size_t(y)*width+x)*4;
-        const float r=std::sqrt(nx*nx+ny*ny);
+        const float r=y<width?std::sqrt(nx*nx+ny*ny):std::max(std::abs(nx),std::abs(ny));
         const float distance=(r-.91f)/.025f;
         const float a=r<1.f?std::clamp(128.f*std::exp(-.5f*distance*distance),0.f,128.f):0.f;
         const auto opacity=static_cast<unsigned char>(a);
