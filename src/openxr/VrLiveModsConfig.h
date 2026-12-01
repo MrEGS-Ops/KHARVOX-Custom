@@ -305,7 +305,9 @@ inline constexpr float vrLiveZoneRadius(bool expanded=false) noexcept {
     return expanded?.32f:.25f;
 }
 inline constexpr float vrLiveZoneForwardDepth(bool expanded=false) noexcept {
-    return expanded?.045f:.03f;
+    // Keep forward entry narrow; an already active zone tolerates more
+    // forward hand movement before exit/confirmation/cancellation.
+    return expanded?.10f:.03f;
 }
 inline constexpr float vrLiveZoneRearDepth(bool expanded=false) noexcept {
     return expanded?.355f:.34f;
