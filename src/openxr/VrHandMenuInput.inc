@@ -708,7 +708,8 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
         auto& d=m.punchCalibration;
         vrMenuRayTarget(m.cursorX,m.cursorY,displayTime);
         const int button=kharvox::punchCalibrationButton(m.cursorX,m.cursorY);
-        const bool control=d.activeHand<0&&triggerEdge&&button>=0;
+        kharvox::punchCalibrationReleaseLatch(d,rightTrigger||leftTrigger);
+        const bool control=!d.awaitTriggerRelease&&d.activeHand<0&&triggerEdge&&button>=0;
         auto readPunch=[&](int hand,kharvox::PunchVec& pos,float& speed){
             const auto& grip=hand==0?s.rightGripController:s.leftGripController;
             const auto& aim=hand==0?s.rightController:s.leftController;
@@ -729,24 +730,31 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
             else if(button==3){kharvox::punchCalibrationUndo(d);m.message="Previous punch removed.";}
             else {const int radius=d.radius;d={};d.radius=radius;m.message="Restarted.";}
         }else if(aEdge&&d.sample<kharvox::punchTargetCount){
-            kharvox::punchCalibrationCancelStroke(d);m.message="Release trigger and retry.";
+            kharvox::punchCalibrationCancelStroke(d);d.awaitTriggerRelease=rightTrigger||leftTrigger;m.message="Release trigger and retry.";
         }else if(d.activeHand>=0){
+            using R=kharvox::PunchCaptureResult;
             const int hand=d.activeHand;const bool right=hand==0;
-            const bool tracked=right?rightTracked:leftTracked;
-            const auto pos=right?rightPos:leftPos;
-            const float speed=right?rightSpeed:leftSpeed;
-            if(!kharvox::punchCalibrationObserve(d,speed,tracked)){
-                m.message="Tracking lost. Release and retry.";
-            }else if(!(right?rightTrigger:leftTrigger)){
-                if(kharvox::punchCalibrationRelease(d,hand,pos,tracked)){
-                    m.message.clear();
-                    kharvox::queueCalibrationSaveCue(s.configSaveCues,right,true,GetTickCount64());
-                }else m.message="Punch farther, then release.";
+            const auto now=GetTickCount64();
+            const auto result=kharvox::punchCalibrationObserve(d,right?rightPos:leftPos,
+                right?rightTracked:leftTracked,right?rightTrigger:leftTrigger,now);
+            if(result==R::Accepted){
+                m.message.clear();
+                kharvox::queueCalibrationSaveCue(s.configSaveCues,right,true,now);
+            }else if(result!=R::Waiting){
+                m.message=result==R::TooShort?"Try again - extend your arm.":
+                    result==R::TooSlow?"Try again - punch naturally.":
+                    result==R::WrongDirection?"Try again - punch straight.":
+                    result==R::TrackingLost?"Tracking lost. Try again.":
+                    result==R::ReleasedEarly?"Keep trigger held until the buzz.":"Try again.";
+                kharvox::queueControllerZoneCue(s.configSaveCues[right?1:0],now,160,.35f,95.f);
             }
+        }else if(d.awaitTriggerRelease){
+            // One accepted/rejected stroke per trigger hold. No accidental
+            // next target or final save while either trigger remains held.
         }else if(d.sample<kharvox::punchTargetCount){
             if((triggerEdge&&!leftTrigger)||(leftTriggerEdge&&!rightTrigger)){
                 const int hand=triggerEdge?0:1;
-                if(kharvox::punchCalibrationBegin(d,hand,hand==0?rightPos:leftPos,hand==0?rightTracked:leftTracked))
+                if(kharvox::punchCalibrationBegin(d,hand,hand==0?rightPos:leftPos,hand==0?rightTracked:leftTracked,GetTickCount64()))
                     m.message.clear();
                 else m.message="Tracking unavailable. Release and retry.";
             }

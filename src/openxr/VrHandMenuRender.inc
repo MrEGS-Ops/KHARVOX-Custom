@@ -333,9 +333,11 @@ void paintVrHandMenu() {
             centeredPunchText(0,38,960,hand+"  /  TARGET "+std::to_string(target+1)+" of 13",RGB(84,233,214));
             SelectObject(dc,regular);
             centeredPunchText(0,62,960,!d.tracked?"WAITING FOR TRACKING":
-                d.activeHand<0?"HOLD TRIGGER BEFORE YOU PUNCH":"KEEP TRIGGER HELD / PUNCH AT YELLOW",RGB(255,225,54));
+                d.awaitTriggerRelease?"RELEASE TRIGGER":
+                d.activeHand<0?"HOLD TRIGGER":"PUNCH AT YELLOW",RGB(255,225,54));
             SelectObject(dc,smallFont);
-            centeredPunchText(0,90,960,"RELEASE at full extension, before returning.",white);
+            centeredPunchText(0,90,960,d.awaitTriggerRelease?"Ready for the next attempt after release.":
+                "Keep trigger held as you punch and return.",white);
             const int cx=480,cy=382,r=d.radius,k=int(r*.7071f);
             HPEN pen=CreatePen(PS_SOLID,2,RGB(76,120,135));
             auto oldPen=SelectObject(dc,pen);auto oldBrush=SelectObject(dc,GetStockObject(NULL_BRUSH));
@@ -352,7 +354,7 @@ void paintVrHandMenu() {
         }else{
             centeredPunchText(0,38,960,"13 / 13 COMPLETE",RGB(84,233,214));
             char speed[90]{};std::snprintf(speed,sizeof(speed),"Suggested speed: %.1f m/s",kharvox::punchCalibrationSpeed(d,s.vrLiveSettings.punchSpeedMetersPerSec));
-            centeredPunchText(0,66,960,speed,white);centeredPunchText(0,94,960,"A / RIGHT TRIGGER: SAVE     B: CANCEL",RGB(255,225,54));
+            centeredPunchText(0,66,960,speed,white);centeredPunchText(0,94,960,d.awaitTriggerRelease?"RELEASE TRIGGER":"A / RIGHT TRIGGER: SAVE     B: CANCEL",RGB(255,225,54));
         }
         // Keep feedback outside the largest target ring, including the bottom target.
         if(!m.message.empty()){fill(16,440,190,120,RGB(18,29,38));RECT notice{26,450,196,550};SetTextColor(dc,white);DrawTextA(dc,m.message.c_str(),-1,&notice,DT_CENTER|DT_WORDBREAK|DT_NOPREFIX);}

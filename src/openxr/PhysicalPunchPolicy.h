@@ -2,6 +2,7 @@
 #include <cmath>
 #include <array>
 #include <algorithm>
+#include <cstdint>
 namespace kharvox {
 struct PhysicalPunchMotion {float speed{};bool valid{};};
 inline PhysicalPunchMotion classifyPhysicalPunch(float x,float y,float z,float threshold){
@@ -68,34 +69,75 @@ inline bool calibratedPunchDirection(const PunchDirectionProfile& p,PunchVec pos
 // One target sequence, either physical hand. Trigger owns the entire stroke.
 struct PunchCalibrationDraft {
     int sample{},radius{punchRingMaxRadius},activeHand{-1};
-    bool tracked{};
-    PunchVec start{};
-    float peak{};
+    bool tracked{},awaitTriggerRelease{};
+    PunchVec start{},furthest{},previous{};
+    float peak{},maxTravel{},outwardPath{};
+    unsigned retreatFrames{};
+    std::uint64_t startedMs{},lastMs{};
     std::array<PunchDirectionSample,punchTargetCount> samples{};
     std::array<int,punchTargetCount> hands{};
     std::array<float,punchTargetCount> speeds{};
 };
+// Require a deliberate arm stroke, not wrist flicks. Track displacement
+// from the initial grip position, not merely controller velocity.
+inline constexpr float punchMinTravel=.20f;
+inline constexpr float punchMinOutwardSpeed=.65f;
+inline constexpr float punchRetractionDistance=.035f;
+inline constexpr float punchMinStraightness=.75f;
+enum class PunchCaptureResult {Waiting,Accepted,TooShort,TooSlow,WrongDirection,TrackingLost,ReleasedEarly,Timeout};
 inline void punchCalibrationCancelStroke(PunchCalibrationDraft& d){
-    d.activeHand=-1;d.start={};d.peak=0.f;
+    d.activeHand=-1;d.start={};d.furthest={};d.previous={};
+    d.peak=0.f;d.maxTravel=0.f;d.outwardPath=0.f;d.retreatFrames=0;
+    d.startedMs=d.lastMs=0;
 }
-inline bool punchCalibrationBegin(PunchCalibrationDraft& d,int hand,PunchVec pos,bool tracked){
-    if(!tracked||!punchFinite(pos)||d.activeHand>=0||hand<0||hand>1||d.sample>=punchTargetCount)return false;
-    d.activeHand=hand;d.start=pos;d.peak=0.f;return true;
+inline void punchCalibrationReleaseLatch(PunchCalibrationDraft& d,bool anyTrigger){
+    if(!anyTrigger)d.awaitTriggerRelease=false;
 }
-inline bool punchCalibrationObserve(PunchCalibrationDraft& d,float speed,bool tracked){
-    if(d.activeHand<0)return false;
-    if(!tracked||!std::isfinite(speed)){punchCalibrationCancelStroke(d);return false;}
-    if(speed>d.peak&&speed<20.f)d.peak=speed;
-    return true;
-}
-inline bool punchCalibrationRelease(PunchCalibrationDraft& d,int hand,PunchVec pos,bool tracked){
-    if(hand!=d.activeHand||hand<0)return false;
-    const auto delta=punchSub(pos,d.start);
-    const PunchDirectionSample q{punchUnit(pos),punchUnit(delta)};
-    const float peak=d.peak;
+inline bool punchCalibrationBegin(PunchCalibrationDraft& d,int hand,PunchVec pos,bool tracked,std::uint64_t now){
+    if(!tracked||!punchFinite(pos)||d.activeHand>=0||d.awaitTriggerRelease||hand<0||hand>1||d.sample>=punchTargetCount)return false;
     punchCalibrationCancelStroke(d);
-    if(!tracked||d.sample>=punchTargetCount||!punchFinite(pos)||punchLength(delta)<.035f||!punchSampleValid(q))return false;
-    d.samples[d.sample]=q;d.hands[d.sample]=hand;d.speeds[d.sample]=peak;++d.sample;return true;
+    d.activeHand=hand;d.start=d.furthest=d.previous=pos;d.startedMs=d.lastMs=now;return true;
+}
+inline PunchCaptureResult punchCalibrationFinish(PunchCalibrationDraft& d,PunchCaptureResult result){
+    punchCalibrationCancelStroke(d);d.awaitTriggerRelease=true;return result;
+}
+inline PunchCaptureResult punchCalibrationObserve(PunchCalibrationDraft& d,PunchVec pos,bool tracked,bool held,std::uint64_t now){
+    using R=PunchCaptureResult;
+    if(d.activeHand<0)return R::Waiting;
+    if(!tracked||!punchFinite(pos)||now<d.lastMs||now-d.lastMs>150)
+        return punchCalibrationFinish(d,R::TrackingLost);
+    if(!held)return punchCalibrationFinish(d,R::ReleasedEarly);
+    if(now-d.startedMs>5000)return punchCalibrationFinish(d,R::Timeout);
+    const auto delta=punchSub(pos,d.start);
+    const float travel=punchLength(delta);
+    const float segment=punchLength(punchSub(pos,d.previous));
+    const auto dt=now-d.lastMs;
+    if(!std::isfinite(travel)||!std::isfinite(segment)||(dt&&segment/float(dt)*1000.f>20.f))
+        return punchCalibrationFinish(d,R::TrackingLost);
+    const float priorTravel=punchLength(punchSub(d.previous,d.start));
+    // Only outward motion contributes to the speed estimate. Use grip
+    // translation, not aim-pose velocity (which wrist rotation can inflate).
+    if(dt&&travel>priorTravel&&travel>d.maxTravel-.005f){
+        const float speed=(travel-priorTravel)*1000.f/float(dt);
+        d.peak=std::max(d.peak,speed);
+    }
+    if(travel>d.maxTravel){
+        d.outwardPath+=segment;d.maxTravel=travel;d.furthest=pos;d.retreatFrames=0;
+    }else if(d.maxTravel>.06f&&d.maxTravel-travel>=punchRetractionDistance&&travel<priorTravel-.001f){
+        ++d.retreatFrames;
+    }else if(travel>priorTravel+.002f){d.retreatFrames=0;}
+    d.previous=pos;d.lastMs=now;
+    // Two inward samples and a centimetre-scale retreat distinguish the
+    // natural return stroke from tracking jitter at maximum extension.
+    if(d.retreatFrames<2)return R::Waiting;
+    const auto stroke=punchSub(d.furthest,d.start);
+    const PunchDirectionSample q{punchUnit(d.furthest),punchUnit(stroke)};
+    if(d.maxTravel<punchMinTravel)return punchCalibrationFinish(d,R::TooShort);
+    if(d.peak<punchMinOutwardSpeed)return punchCalibrationFinish(d,R::TooSlow);
+    if(!punchSampleValid(q)||d.maxTravel/std::max(d.outwardPath,d.maxTravel)<punchMinStraightness)
+        return punchCalibrationFinish(d,R::WrongDirection);
+    d.samples[d.sample]=q;d.hands[d.sample]=d.activeHand;d.speeds[d.sample]=d.peak;++d.sample;
+    return punchCalibrationFinish(d,R::Accepted);
 }
 inline void punchCalibrationUndo(PunchCalibrationDraft& d){
     punchCalibrationCancelStroke(d);
