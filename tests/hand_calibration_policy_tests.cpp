@@ -74,5 +74,16 @@ int main() {
     assert(!alignFreeHandGripToAim(saved,invalid,identity,aligned));
     assert(aligned.x==before.x&&aligned.y==before.y
         &&aligned.z==before.z&&aligned.w==before.w);
+    // A symmetric calibrated fist: front centre is on the middle of the
+    // knuckle face, with no sideways bias, independent of vertex density.
+    std::vector<std::array<float,3>> fist;
+    for(float z:{-.10f,.02f})for(float x:{-.04f,.04f})for(float y:{-.03f,.03f})fist.push_back({x,y,z});
+    auto ray=fistGrabRayFromMesh(fist);
+    assert(ray.meshAligned&&std::abs(ray.origin[0])<.0001f&&std::abs(ray.origin[1])<.0001f);
+    assert(std::abs(ray.origin[2]+.102f)<.0001f&&std::abs(ray.direction[2]+1.f)<.0001f);
+    for(auto& p:fist){p[0]+=.025f;p[1]-=.01f;}
+    ray=fistGrabRayFromMesh(fist);
+    assert(ray.meshAligned&&std::abs(ray.origin[0]-.025f)<.0001f&&std::abs(ray.origin[1]+.01f)<.0001f);
+    assert(!fistGrabRayFromMesh({}).meshAligned);
     return 0;
 }

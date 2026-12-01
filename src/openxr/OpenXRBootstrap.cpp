@@ -5822,26 +5822,38 @@ void updateGameplayActions(XrTime displayTime){
         ?s.rightGripController:s.leftGripController;
     const auto& aimController=observedHandRight
         ?s.rightController:s.leftController;
+    // Only production Kick & Grab changes from gun-style AIM to the free fist.
+    // Native melee/focus investigation retains its original AIM semantics.
+    const bool useFistRay=s.vrHandMenu.objectGrappleActive()&&!investigateActivation;
     float nativeOrigin[3]{},nativeRayOrigin[3]{},nativeAxis[9]{},nativeAim[3]{};
     float bodyOrigin[3]{},bodyAxis[9]{};
     bool gripPoseValid=freeHandClear&&gripController.valid
         &&gripController.positionTracked
-        &&aimController.valid
-        &&(!(s.vrHandMenu.objectGrappleActive()||s.vrHandMenu.activationInvestigator)||aimController.positionTracked)
+        &&(useFistRay||(aimController.valid&&(!investigateActivation||aimController.positionTracked)))
         &&KharvoxCameraGetBodyPose(bodyOrigin,bodyAxis);
     if(gripPoseValid){
         const auto grip=controllerRelativeToBodyTrackingOrigin(gripController);
-        const auto aim=controllerRelativeToBodyTrackingOrigin(aimController);
+        XrVector3f rayPosition{},forward{};
+        if(useFistRay){
+            // Fallback is centred GRIP-forward, never the old gun-style AIM ray.
+            std::array<float,3> origin{0.f,0.f,-.06f},direction{0.f,0.f,-1.f};
+            s.handRenderer.fistGrabRay(!observedHandRight,origin,direction);
+            const auto offset=rotateVector(grip.orientation,{origin[0],origin[1],origin[2]});
+            rayPosition={grip.position.x+offset.x,grip.position.y+offset.y,grip.position.z+offset.z};
+            forward=normalizeVector(rotateVector(grip.orientation,{direction[0],direction[1],direction[2]}));
+        }else{
+            const auto aim=controllerRelativeToBodyTrackingOrigin(aimController);
+            rayPosition=aim.position;
+            forward=normalizeVector(rotateVector(aim.orientation,{0.f,0.f,-1.f}));
+        }
         const float localPos[3]{
             -grip.position.z*s.worldScale,
             -grip.position.x*s.worldScale,
             grip.position.y*s.worldScale};
         const float localRayPos[3]{
-            -aim.position.z*s.worldScale,
-            -aim.position.x*s.worldScale,
-            aim.position.y*s.worldScale};
-        const auto forward=normalizeVector(rotateVector(
-            aim.orientation,{0.f,0.f,-1.f}));
+            -rayPosition.z*s.worldScale,
+            -rayPosition.x*s.worldScale,
+            rayPosition.y*s.worldScale};
         const float localForward[3]{-forward.z,-forward.x,forward.y};
         for(int j=0;j<3;++j){
             nativeOrigin[j]=bodyOrigin[j]

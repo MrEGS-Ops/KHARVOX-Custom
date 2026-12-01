@@ -112,7 +112,7 @@ bool embeddedTextureBytes(const cgltf_texture_view&view,const void*&bytes,size_t
 struct HandRenderer::Impl {
     struct Texture {VkImage image{};VkDeviceMemory memory{};VkImageView view{};};
     struct DepthTarget {VkImage image{};VkDeviceMemory memory{};VkImageView view{};};
-    struct Asset {VkBuffer vertices{};VkDeviceMemory vertexMemory{};VkBuffer indices{};VkDeviceMemory indexMemory{};std::uint32_t indexCount{};std::array<Texture,3> textures{};VkDescriptorSet descriptor{};bool ready{};std::string filename;};
+    struct Asset {VkBuffer vertices{};VkDeviceMemory vertexMemory{};VkBuffer indices{};VkDeviceMemory indexMemory{};std::uint32_t indexCount{};std::array<Texture,3> textures{};VkDescriptorSet descriptor{};bool ready{};std::string filename;std::vector<std::array<float,3>> fistVertices;};
     VkPhysicalDevice physical{};VkDevice device{};VkQueue queue{};std::uint32_t queueFamily{};KharvoxVulkanDispatch vk{};VkFormat format{};HandLog log;
     struct ScenePipeline {VkFormat colorFormat{VK_FORMAT_UNDEFINED};VkFormat depthFormat{VK_FORMAT_UNDEFINED};bool reverseDepth{};VkRenderPass renderPass{};VkPipeline pipeline{},overlayPipeline{};};
     VkCommandPool uploadPool{};VkCommandBuffer uploadCommand{};VkSampler sampler{};VkDescriptorSetLayout descriptorLayout{};VkDescriptorPool descriptorPool{};VkPipelineLayout pipelineLayout{};VkPipeline pipeline{};VkRenderPass renderPass{};VkShaderModule vertexShader{},fragmentShader{};
@@ -127,6 +127,8 @@ struct HandRenderer::Impl {
         static_cast<size_t>(KharvoxWeaponKind::Count)> weaponCalibrations{}, defaultWeaponCalibrations{};
     std::filesystem::path root;bool initialized{};
     HandCalibration defaultLeftCalibration{},defaultRightCalibration{};
+    struct FistRayCache {HandCalibration calibration{};FistGrabRay ray{};bool sampled{},mirrored{};};
+    std::array<FistRayCache,2> fistRayCache{};
     CalibrationMode calibrationMode{CalibrationMode::None};bool calibrateLeft{true};
     bool calibrationPlusWasDown{},calibrationHandWasDown{},calibrationResetWasDown{};
     KharvoxWeaponKind calibrationWeapon{KharvoxWeaponKind::Unknown};
@@ -269,6 +271,10 @@ bool HandRenderer::Impl::loadAsset(const std::filesystem::path&path,Asset&asset)
     baseFactor[3]=1.f;
     std::vector<Vertex>vertices(positions->count);for(cgltf_size i=0;i<positions->count;i++){auto&v=vertices[i];cgltf_accessor_read_float(positions,i,v.position,3);cgltf_accessor_read_float(normals,i,v.normal,3);cgltf_accessor_read_float(uvs,i,v.uv,2);if(skinned){cgltf_uint jointIndices[4]{};cgltf_float jointWeights[4]{};if(!cgltf_accessor_read_uint(joints,i,jointIndices,4)||!cgltf_accessor_read_float(weights,i,jointWeights,4)){say(asset.filename+" has unreadable skin weights");freeData();return false;}const std::array<float,3>sourcePosition{{v.position[0],v.position[1],v.position[2]}};const std::array<float,3>sourceNormal{{v.normal[0],v.normal[1],v.normal[2]}};v.position[0]=v.position[1]=v.position[2]=0.f;v.normal[0]=v.normal[1]=v.normal[2]=0.f;float totalWeight=0.f;for(size_t influence=0;influence<4;influence++){const float weight=jointWeights[influence];const auto joint=jointIndices[influence];if(weight<=0.f||joint>=jointTransforms.size())continue;float posedPosition[3]{sourcePosition[0],sourcePosition[1],sourcePosition[2]};float posedNormal[3]{sourceNormal[0],sourceNormal[1],sourceNormal[2]};transformPosition(jointTransforms[joint].m,posedPosition);transformNormal(jointTransforms[joint].m,posedNormal);for(int component=0;component<3;component++){v.position[component]+=posedPosition[component]*weight;v.normal[component]+=posedNormal[component]*weight;}totalWeight+=weight;}if(totalWeight<=.0001f){v.position[0]=sourcePosition[0];v.position[1]=sourcePosition[1];v.position[2]=sourcePosition[2];v.normal[0]=sourceNormal[0];v.normal[1]=sourceNormal[1];v.normal[2]=sourceNormal[2];transformPosition(nodeTransform,v.position);transformNormal(nodeTransform,v.normal);}else{const float inverseWeight=1.f/totalWeight;for(int component=0;component<3;component++){v.position[component]*=inverseWeight;v.normal[component]*=inverseWeight;}const float normalLength=std::sqrt(v.normal[0]*v.normal[0]+v.normal[1]*v.normal[1]+v.normal[2]*v.normal[2]);if(normalLength>.000001f){v.normal[0]/=normalLength;v.normal[1]/=normalLength;v.normal[2]/=normalLength;}}}else{transformPosition(nodeTransform,v.position);transformNormal(nodeTransform,v.normal);}for(int j=0;j<4;j++)v.baseColor[j]=baseFactor[j];v.material[0]=metallic;v.material[1]=roughness;v.material[2]=hasNormal?1.f:0.f;v.material[3]=hasMr?1.f:0.f;}
     std::vector<std::uint32_t>indices(primitive->indices->count);for(cgltf_size i=0;i<primitive->indices->count;i++)indices[i]=static_cast<std::uint32_t>(cgltf_accessor_read_index(primitive->indices,i));
+    if(&asset==&assets[0]||&asset==&assets[1]){
+        asset.fistVertices.reserve(vertices.size());
+        for(const auto& v:vertices)asset.fistVertices.push_back({v.position[0],v.position[1],v.position[2]});
+    }
     bool ok=buffer(vertices.size()*sizeof(Vertex),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,vertices.data(),asset.vertices,asset.vertexMemory)&&buffer(indices.size()*sizeof(std::uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT,indices.data(),asset.indices,asset.indexMemory);asset.indexCount=static_cast<std::uint32_t>(indices.size());
     std::array<DecodedImage,3>decoded{};decoded[0]={1,1,{255,255,255,255}};decoded[1]={1,1,{128,128,255,255}};decoded[2]={1,1,{255,255,255,255}};
     auto decodeView=[&](const cgltf_texture_view&view,DecodedImage&target,const char*label){const void*bytes{};size_t size{};if(!embeddedTextureBytes(view,bytes,size)||!decodePng(bytes,size,target)){say(asset.filename+" "+label+" texture unavailable; using neutral fallback");return false;}return true;};
@@ -975,6 +981,25 @@ void HandRenderer::shutdown() {
 HandAssetAvailability HandRenderer::availability()const{return {impl_->assets[0].ready,impl_->assets[1].ready,impl_->assets[2].ready,impl_->assets[3].ready};}
 const HandCalibration&HandRenderer::leftCalibration()const{return impl_->leftCalibration;}
 const HandCalibration&HandRenderer::rightCalibration()const{return impl_->rightCalibration;}
+bool HandRenderer::fistGrabRay(bool left,std::array<float,3>& origin,std::array<float,3>& direction){
+    const auto index=handReferenceAssetIndex(left,HandModelKind::Fist);
+    const auto& asset=impl_->assets[index];
+    if(!asset.ready||asset.fistVertices.empty())return false;
+    const auto& cal=left?impl_->leftCalibration:impl_->rightCalibration;
+    auto& cache=impl_->fistRayCache[left?0u:1u];
+    const bool mirror=handMeshMirroredFromRight(left,HandModelKind::Fist)||impl_->mirrorX[index];
+    if(!cache.sampled||cache.mirrored!=mirror||cache.calibration.scale!=cal.scale
+        ||!std::equal(cal.position,cal.position+3,cache.calibration.position)
+        ||!std::equal(cal.rotationDegrees,cal.rotationDegrees+3,cache.calibration.rotationDegrees)){
+        const auto local=multiply(translation(cal.position[0],cal.position[1],cal.position[2]),
+            multiply(rotationDegrees(cal.rotationDegrees),scaleAxes(mirror?-cal.scale:cal.scale,cal.scale,cal.scale)));
+        auto points=asset.fistVertices;
+        for(auto& point:points)transformPosition(local.m,point.data());
+        cache.ray=fistGrabRayFromMesh(points);cache.calibration=cal;cache.mirrored=mirror;cache.sampled=true;
+    }
+    if(!cache.ray.meshAligned)return false;
+    origin=cache.ray.origin;direction=cache.ray.direction;return true;
+}
 
 void HandRenderer::record(VkCommandBuffer commandBuffer,std::uint32_t eye,
     std::uint32_t imageIndex,const HandEyeView&view,const HandPose&leftGrip,

@@ -76,6 +76,8 @@ public:
     HandAssetAvailability availability() const;
     const HandCalibration& leftCalibration() const;
     const HandCalibration& rightCalibration() const;
+    // Grab-only ray in the same calibrated GRIP coordinates as the fist mesh.
+    bool fistGrabRay(bool left,std::array<float,3>& origin,std::array<float,3>& direction);
 
     void record(VkCommandBuffer commandBuffer, std::uint32_t eye,
         std::uint32_t imageIndex, const HandEyeView& view,
