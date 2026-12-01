@@ -334,10 +334,10 @@ void paintVrHandMenu() {
             SelectObject(dc,regular);
             centeredPunchText(0,62,960,!d.tracked?"WAITING FOR TRACKING":
                 d.awaitTriggerRelease?"RELEASE TRIGGER":
-                d.activeHand<0?"HOLD TRIGGER":"PUNCH AT YELLOW",RGB(255,225,54));
+                d.activeHand<0?"PRESS TRIGGER":"PUNCH AT YELLOW",RGB(255,225,54));
             SelectObject(dc,smallFont);
             centeredPunchText(0,90,960,d.awaitTriggerRelease?"Ready for the next attempt after release.":
-                "Keep trigger held as you punch and return.",white);
+                d.activeHand<0?"Tap the trigger on your punching hand when ready.":"Punch and return naturally; no need to hold trigger.",white);
             const int cx=480,cy=382,r=d.radius,k=int(r*.7071f);
             HPEN pen=CreatePen(PS_SOLID,2,RGB(76,120,135));
             auto oldPen=SelectObject(dc,pen);auto oldBrush=SelectObject(dc,GetStockObject(NULL_BRUSH));
@@ -1483,7 +1483,7 @@ void paintVrHandMenu() {
         const bool primary=!object&&!zone&&!crouch&&m.rightHand!=s.weaponHandLeft;
         const bool rightZone=m.liveCapture==kharvox::VrLiveCapture::HipRight||m.liveCapture==kharvox::VrLiveCapture::WheelRight;
         const bool hip=m.liveCapture==kharvox::VrLiveCapture::HipRight||m.liveCapture==kharvox::VrLiveCapture::HipLeft;
-        const std::string heading=object?"OBJECT GRIP / "+s.objectGripName:zone?std::string("HOLSTER CALIBRATOR / ")+(rightZone?"RIGHT ":"LEFT ")+(hip?"HOLSTER":"WHEEL"):crouch?"PHYSICAL CROUCH":std::string("WEAPON GRIP / ")+m.weapon()+" / "+(m.rightHand?"RIGHT ":"LEFT ")+(primary?"PRIMARY":"SUPPORT");
+        const std::string heading=object?"OBJECT GRIP / "+s.objectGripName:zone?std::string("HOLSTER CALIBRATOR / ")+(rightZone?"RIGHT ":"LEFT ")+(hip?"HIP HOLSTER":"WEAPON WHEEL"):crouch?"PHYSICAL CROUCH":std::string("WEAPON GRIP / ")+m.weapon()+" / "+(m.rightHand?"RIGHT ":"LEFT ")+(primary?"PRIMARY":"SUPPORT");
         wrap(guideX+14,top+8,guideW-28,38,heading,RGB(84,233,214));
         const std::string instruction=object?(s.supportGripPressed?"Grip held: walk and align hand to frozen object; release to lock":"Sticks fine-tune; offhand trigger = 5 cm; hold Grip to freeze")
             :zone?(m.gunslingerZoneMoving?"Move hand; release Grip to freeze":std::string("Hold ")+(rightZone?"RIGHT":"LEFT")+" Grip to move; release, then move out/in to test")

@@ -736,7 +736,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
             const int hand=d.activeHand;const bool right=hand==0;
             const auto now=GetTickCount64();
             const auto result=kharvox::punchCalibrationObserve(d,right?rightPos:leftPos,
-                right?rightTracked:leftTracked,right?rightTrigger:leftTrigger,now);
+                right?rightTracked:leftTracked,now);
             if(result==R::Accepted){
                 m.message.clear();
                 kharvox::queueCalibrationSaveCue(s.configSaveCues,right,true,now);
@@ -745,11 +745,11 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                     result==R::TooSlow?"Try again - punch naturally.":
                     result==R::WrongDirection?"Try again - punch straight.":
                     result==R::TrackingLost?"Tracking lost. Try again.":
-                    result==R::ReleasedEarly?"Keep trigger held until the buzz.":"Try again.";
+                    result==R::Timeout?"Timed out. Tap trigger and retry.":"Try again.";
                 kharvox::queueControllerZoneCue(s.configSaveCues[right?1:0],now,160,.35f,95.f);
             }
         }else if(d.awaitTriggerRelease){
-            // One accepted/rejected stroke per trigger hold. No accidental
+            // One accepted/rejected stroke per trigger press. No accidental
             // next target or final save while either trigger remains held.
         }else if(d.sample<kharvox::punchTargetCount){
             if((triggerEdge&&!leftTrigger)||(leftTriggerEdge&&!rightTrigger)){

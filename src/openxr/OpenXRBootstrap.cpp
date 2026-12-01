@@ -4945,11 +4945,12 @@ void updateGameplayActions(XrTime displayTime){
         const auto& wCtrl=motionSide==0?s.rightGripController:s.leftGripController;
         kharvox::MotionWeaponWheelInput wheelInput{};
         wheelInput.wheelActive=weaponWheelActive&&!s.wheelCancelDrain.active();
-        wheelInput.trackingValid=wCtrl.valid&&wCtrl.positionTracked&&s.head.valid;
+        wheelInput.trackingValid=wCtrl.valid&&wCtrl.positionTracked&&s.head.valid&&s.trackingHeadPositionValid;
         wheelInput.stickBypass=!s.behindHeadWheelActive
             &&kharvox::motionWheelStickBypass(s.leftStick.x,s.leftStick.y);
         wheelInput.config.nativeStickDeadzone=nativeDoomRightStickDeadzone;
         wheelInput.handPosition={wCtrl.position.x,wCtrl.position.y,wCtrl.position.z};
+        wheelInput.headPosition={s.trackingHeadPosition.x,s.trackingHeadPosition.y,s.trackingHeadPosition.z};
         wheelInput.hmdOrientation={s.head.orientation.x,s.head.orientation.y,s.head.orientation.z,s.head.orientation.w};
         wheelInput.nowNanoseconds=static_cast<std::uint64_t>(std::max<XrTime>(0,displayTime));
         const bool stickOwned=s.motionWheelState.stickWasActive;

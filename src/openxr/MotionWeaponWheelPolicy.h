@@ -75,6 +75,7 @@ struct MotionWeaponWheelInput {
     bool stickBypass{};
     bool trackingValid{};
     MotionWeaponWheelVec3 handPosition{};
+    MotionWeaponWheelVec3 headPosition{};
     MotionWeaponWheelQuat hmdOrientation{};
     std::uint64_t nowNanoseconds{};
 };
@@ -135,18 +136,23 @@ inline MotionWeaponWheelOutput updateMotionWeaponWheel(
 
     const auto& p = input.handPosition;
     const auto& q = input.hmdOrientation;
+    const auto& h = input.headPosition;
     const float qLength = q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w;
     if (!input.trackingValid || !std::isfinite(p.x) || !std::isfinite(p.y)
-        || !std::isfinite(p.z) || !std::isfinite(qLength)
+        || !std::isfinite(p.z) || !std::isfinite(h.x) || !std::isfinite(h.y) || !std::isfinite(h.z) || !std::isfinite(qLength)
         || qLength < 0.5f || qLength > 1.5f) {
         state.anchorValid = false;
         state.lastSelectedSector = -1;
         return output;
     }
-    // Reacquire at the current hand position after any invalid tracking frame.
+    // Use hand coordinates relative to the headset, not a room-fixed origin.
+    // Shared translation and rigid head/hand rotations then produce zero input.
+    const MotionWeaponWheelQuat inverse{-q.x/qLength,-q.y/qLength,-q.z/qLength,q.w/qLength};
+    const auto local=rotateVectorByQuat(inverse,{p.x-h.x,p.y-h.y,p.z-h.z});
+    // Reacquire at the current relative hand position after tracking loss.
     if (!state.anchorValid) {
         state.anchorValid = true;
-        state.originHandPosition = input.handPosition;
+        state.originHandPosition = local;
         state.lastSelectedSector = -1;
         return output;
     }
@@ -156,19 +162,8 @@ inline MotionWeaponWheelOutput updateMotionWeaponWheel(
         return output;
     }
 
-    // OpenXR coordinate system: +X Right, +Y Up, -Z Forward
-    const MotionWeaponWheelVec3 hmdRight = rotateVectorByQuat(input.hmdOrientation, {1.0f, 0.0f, 0.0f});
-    const MotionWeaponWheelVec3 hmdUp = rotateVectorByQuat(input.hmdOrientation, {0.0f, 1.0f, 0.0f});
-
-    const MotionWeaponWheelVec3 delta{
-        input.handPosition.x - state.originHandPosition.x,
-        input.handPosition.y - state.originHandPosition.y,
-        input.handPosition.z - state.originHandPosition.z
-    };
-
-    // Project 3D displacement onto 2D HMD View Plane
-    const float screenX = delta.x * hmdRight.x + delta.y * hmdRight.y + delta.z * hmdRight.z;
-    const float screenY = delta.x * hmdUp.x + delta.y * hmdUp.y + delta.z * hmdUp.z;
+    const float screenX=local.x-state.originHandPosition.x;
+    const float screenY=local.y-state.originHandPosition.y;
 
     const float distance = std::sqrt(screenX * screenX + screenY * screenY);
 

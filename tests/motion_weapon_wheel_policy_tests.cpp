@@ -136,6 +136,19 @@ int main() {
     check(out.selectedSector == 0, "rotated HMD view must project screen right to Sector 0");
     check(out.stickX > 0.0f, "screen right displacement must result in positive stickX");
 
+    // Shared head/hand translation must not create an input.
+    input.wheelActive=false; kharvox::updateMotionWeaponWheel(state,input);
+    input.wheelActive=true;input.hmdOrientation={};input.headPosition={0,1,0};input.handPosition={.1f,1.2f,-.2f};
+    kharvox::updateMotionWeaponWheel(state,input);
+    input.headPosition={.5f,1.1f,.3f};input.handPosition={.6f,1.3f,.1f};
+    out=kharvox::updateMotionWeaponWheel(state,input);
+    check(!out.stickActive,"shared translation must not select");
+    // Rotate the entire head/hand pair by 90 degrees.
+    input.hmdOrientation={0,-.70710678f,0,.70710678f};
+    input.handPosition={.7f,1.3f,.4f};
+    out=kharvox::updateMotionWeaponWheel(state,input);
+    check(!out.stickActive,"rigid head/hand rotation must not select");
+    input.headPosition={};
     // 9. Wheel close and state cleanup
     input.wheelActive = false;
     out = kharvox::updateMotionWeaponWheel(state, input);

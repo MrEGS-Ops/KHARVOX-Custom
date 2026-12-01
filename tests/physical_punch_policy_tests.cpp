@@ -31,10 +31,10 @@ int main(){
     assert(draft.radius==punchRingMaxRadius);
     assert(punchCalibrationBegin(draft,0,{0,0,-.1f},true,100));
     assert(!punchCalibrationBegin(draft,1,{0,0,-.1f},true,100));
-    assert(punchCalibrationObserve(draft,{0,0,-.25f},true,true,150)==R::Waiting);
-    assert(punchCalibrationObserve(draft,{0,0,-.4f},true,true,200)==R::Waiting);
-    assert(punchCalibrationObserve(draft,{0,0,-.36f},true,true,210)==R::Waiting);
-    assert(punchCalibrationObserve(draft,{0,0,-.33f},true,true,220)==R::Accepted);
+    assert(punchCalibrationObserve(draft,{0,0,-.25f},true,150)==R::Waiting);
+    assert(punchCalibrationObserve(draft,{0,0,-.4f},true,200)==R::Waiting);
+    assert(punchCalibrationObserve(draft,{0,0,-.36f},true,210)==R::Waiting);
+    assert(punchCalibrationObserve(draft,{0,0,-.33f},true,220)==R::Accepted);
     assert(draft.sample==1&&draft.activeHand==-1&&draft.awaitTriggerRelease);
     assert(std::abs(draft.speeds[0]-3.f)<.001f);
     assert(draft.samples[0].position.z<-.99f);
@@ -43,24 +43,25 @@ int main(){
     punchCalibrationReleaseLatch(draft,false);punchCalibrationUndo(draft);assert(draft.sample==0);
     // Wrist flick: fast but not enough actual hand travel.
     assert(punchCalibrationBegin(draft,1,{0,0,-.1f},true,300));
-    assert(punchCalibrationObserve(draft,{0,0,-.20f},true,true,320)==R::Waiting);
-    assert(punchCalibrationObserve(draft,{0,0,-.16f},true,true,330)==R::Waiting);
-    assert(punchCalibrationObserve(draft,{0,0,-.13f},true,true,340)==R::TooShort);
+    assert(punchCalibrationObserve(draft,{0,0,-.20f},true,320)==R::Waiting);
+    assert(punchCalibrationObserve(draft,{0,0,-.16f},true,330)==R::Waiting);
+    assert(punchCalibrationObserve(draft,{0,0,-.13f},true,340)==R::TooShort);
     assert(draft.sample==0);punchCalibrationReleaseLatch(draft,false);
-    // Releasing early and tracking loss must never save a sample.
+    // A tap arms the stroke; trigger state is no longer sampled during capture.
     assert(punchCalibrationBegin(draft,1,{0,0,-.1f},true,400));
-    assert(punchCalibrationObserve(draft,{0,0,-.4f},true,false,500)==R::ReleasedEarly);
+    assert(punchCalibrationObserve(draft,{0,0,-.4f},true,500)==R::Waiting);
+    punchCalibrationCancelStroke(draft);
     punchCalibrationReleaseLatch(draft,false);
     assert(punchCalibrationBegin(draft,1,{0,0,-.1f},true,600));
-    assert(punchCalibrationObserve(draft,{0,0,-.4f},false,true,650)==R::TrackingLost);
+    assert(punchCalibrationObserve(draft,{0,0,-.4f},false,650)==R::TrackingLost);
     assert(draft.sample==0);punchCalibrationReleaseLatch(draft,false);
     for(int i=0;i<punchTargetCount;++i){
         const auto t=punchTargets[i];const auto now=1000u+unsigned(i)*500u;
         assert(punchCalibrationBegin(draft,0,{0,0,-.1f},true,now));
-        assert(punchCalibrationObserve(draft,{t.x*.1f,-t.y*.1f,-.25f},true,true,now+50)==R::Waiting);
-        assert(punchCalibrationObserve(draft,{t.x*.2f,-t.y*.2f,-.4f},true,true,now+100)==R::Waiting);
-        assert(punchCalibrationObserve(draft,{t.x*.16f,-t.y*.16f,-.34f},true,true,now+120)==R::Waiting);
-        assert(punchCalibrationObserve(draft,{t.x*.12f,-t.y*.12f,-.28f},true,true,now+140)==R::Accepted);
+        assert(punchCalibrationObserve(draft,{t.x*.1f,-t.y*.1f,-.25f},true,now+50)==R::Waiting);
+        assert(punchCalibrationObserve(draft,{t.x*.2f,-t.y*.2f,-.4f},true,now+100)==R::Waiting);
+        assert(punchCalibrationObserve(draft,{t.x*.16f,-t.y*.16f,-.34f},true,now+120)==R::Waiting);
+        assert(punchCalibrationObserve(draft,{t.x*.12f,-t.y*.12f,-.28f},true,now+140)==R::Accepted);
         punchCalibrationReleaseLatch(draft,false);
     }
     const auto mirrored=punchCalibrationProfiles(draft);

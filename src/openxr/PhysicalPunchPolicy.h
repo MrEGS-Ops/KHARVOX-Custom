@@ -84,7 +84,7 @@ inline constexpr float punchMinTravel=.20f;
 inline constexpr float punchMinOutwardSpeed=.65f;
 inline constexpr float punchRetractionDistance=.035f;
 inline constexpr float punchMinStraightness=.75f;
-enum class PunchCaptureResult {Waiting,Accepted,TooShort,TooSlow,WrongDirection,TrackingLost,ReleasedEarly,Timeout};
+enum class PunchCaptureResult {Waiting,Accepted,TooShort,TooSlow,WrongDirection,TrackingLost,Timeout};
 inline void punchCalibrationCancelStroke(PunchCalibrationDraft& d){
     d.activeHand=-1;d.start={};d.furthest={};d.previous={};
     d.peak=0.f;d.maxTravel=0.f;d.outwardPath=0.f;d.retreatFrames=0;
@@ -101,12 +101,11 @@ inline bool punchCalibrationBegin(PunchCalibrationDraft& d,int hand,PunchVec pos
 inline PunchCaptureResult punchCalibrationFinish(PunchCalibrationDraft& d,PunchCaptureResult result){
     punchCalibrationCancelStroke(d);d.awaitTriggerRelease=true;return result;
 }
-inline PunchCaptureResult punchCalibrationObserve(PunchCalibrationDraft& d,PunchVec pos,bool tracked,bool held,std::uint64_t now){
+inline PunchCaptureResult punchCalibrationObserve(PunchCalibrationDraft& d,PunchVec pos,bool tracked,std::uint64_t now){
     using R=PunchCaptureResult;
     if(d.activeHand<0)return R::Waiting;
     if(!tracked||!punchFinite(pos)||now<d.lastMs||now-d.lastMs>150)
         return punchCalibrationFinish(d,R::TrackingLost);
-    if(!held)return punchCalibrationFinish(d,R::ReleasedEarly);
     if(now-d.startedMs>5000)return punchCalibrationFinish(d,R::Timeout);
     const auto delta=punchSub(pos,d.start);
     const float travel=punchLength(delta);
