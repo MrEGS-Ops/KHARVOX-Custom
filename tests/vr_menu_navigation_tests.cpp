@@ -147,24 +147,25 @@ int main(){
     assert(vrStatsSetEnabled(stats,2,true));
     assert(stats.campaignTimerEnabled
         &&stats.deathCounterEnabled&&stats.deathStatisticsEnabled);
-    // Moving the timer onto Campaign Deaths' saved position replaces only it.
+    // Exact overlap preserves both counters and the timer.
     const int campaignDeathPosition=vrStatsCorner(stats,0);
     assert(vrStatsSetCorner(stats,2,campaignDeathPosition));
-    assert(stats.campaignTimerEnabled&&!stats.deathCounterEnabled
+    assert(stats.campaignTimerEnabled&&stats.deathCounterEnabled
         &&stats.deathStatisticsEnabled);
     assert(!vrStatsMenuShouldClose(false,131,true));
     assert(vrStatsCorner(stats,2)==campaignDeathPosition);
     // A hidden item's position preference does not displace visible items.
+    assert(vrStatsSetEnabled(stats,0,false));
     assert(vrStatsSetCorner(stats,0,campaignDeathPosition));
     assert(!stats.deathCounterEnabled&&stats.campaignTimerEnabled);
-    // Re-enabling Campaign Deaths replaces the overlapping timer only.
+    // Re-enabling Campaign Deaths preserves the overlapping timer.
     assert(vrStatsSetEnabled(stats,0,true));
     assert(stats.deathCounterEnabled&&stats.deathStatisticsEnabled
-        &&!stats.campaignTimerEnabled);
+        &&stats.campaignTimerEnabled);
     assert(vrStatsSetEnabled(stats,1,true));
     assert(stats.deathCounterEnabled&&stats.deathStatisticsEnabled);
     assert(vrLiveValidSettings(stats));
-    // The older direct counter toggle uses the same collision rule.
+    // The direct counter toggle also permits overlap.
     assert(vrLiveSetEnabled(stats,VrLiveMod::DeathCounter,true));
     assert(stats.deathStatisticsEnabled);
     assert(!vrStatsSetCorner(stats,2,4));
@@ -385,10 +386,9 @@ int main(){
     assert(sessionDisplay.campaignTimerEnabled&&sessionDisplay.sessionTimerEnabled);
     assert(!vrStatsPositionsOverlap(2,sessionDisplay.campaignTimerCorner,
         3,sessionDisplay.sessionTimerCorner));
-    // Both timers may run and draw together. Selecting a physically
-    // overlapping placement evicts the other timer.
+    // Both timers remain enabled even when their positions coincide.
     assert(vrStatsSetCorner(sessionDisplay,3,statsPositionFromGridCell(0)));
-    assert(sessionDisplay.sessionTimerEnabled&&!sessionDisplay.campaignTimerEnabled);
+    assert(sessionDisplay.sessionTimerEnabled&&sessionDisplay.campaignTimerEnabled);
     assert(vrLiveValidSettings(sessionDisplay));
     // Timers share the same gameplay gate yet hold entirely separate state.
     CampaignRunTime sessionClock{};
@@ -453,10 +453,9 @@ int main(){
         ==statsPanelX(fineGrid.campaignTimerCorner,960,226));
     assert(!vrStatsPositionsOverlap(1,fineGrid.deathStatisticsCorner,
         2,fineGrid.campaignTimerCorner));
-    // A nearby horizontal cell still overlaps physically, so the newly
-    // selected display replaces the old one rather than drawing over it.
+    // A nearby overlapping horizontal cell must retain both displays.
     assert(vrStatsSetCorner(fineGrid,2,statsPositionFromGridCell(1)));
-    assert(fineGrid.campaignTimerEnabled&&!fineGrid.deathStatisticsEnabled);
+    assert(fineGrid.campaignTimerEnabled&&fineGrid.deathStatisticsEnabled);
     assert(!vrStatsSetCorner(fineGrid,2,statsPositionFromGridCell(53)));
     assert(vrLiveValidSettings(fineGrid));
     VrMenuNavigation fineNav{};
@@ -506,9 +505,15 @@ int main(){
     assert(fourLoaded.deathStatisticsCorner==allStats.deathStatisticsCorner);
     std::error_code fourFileError;
     std::filesystem::remove(allStatsFile,fourFileError);
-    // Still reject corrupted saved settings that force overlapping badges.
+    // Overlapping saved layouts are valid, including identical coordinates.
     fourLoaded.deathStatisticsCorner=fourLoaded.deathCounterCorner;
-    assert(!vrLiveValidSettings(fourLoaded));
+    assert(vrLiveValidSettings(fourLoaded));
+    assert(vrLiveSave(allStatsFile.string(),fourLoaded));
+    VrLiveSettings overlapped{};
+    assert(vrLiveLoad(allStatsFile.string(),overlapped));
+    assert(overlapped.deathCounterEnabled&&overlapped.deathStatisticsEnabled);
+    assert(overlapped.deathStatisticsCorner==overlapped.deathCounterCorner);
+    std::filesystem::remove(allStatsFile,fourFileError);
     
     int selected=0;
     // DEV overlays are calibration-only. A checkbox being enabled is not

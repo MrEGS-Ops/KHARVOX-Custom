@@ -762,6 +762,34 @@ void nativeResearchObserve(const ObjectDiscoveryGripFrame& in,bool valid,unsigne
                 float worldBounds[6]{};const bool worldRead=worldOk&&geometryRead(world+0x18,worldBounds,24);
                 log("[NATIVE-RESEARCH] collision handle="+std::to_string(target->handle)+" clip="+geometryHex(clip)+" local_bounds="+geometryFloats(bounds,6)
                     +" world_clip="+geometryHex(world)+" world_bounds_valid="+std::to_string(worldRead)+" world_bounds="+geometryFloats(worldBounds,6));
+                // Existing explicit collision investigator: capture actual method bytes
+                // once per executable, rather than repeatedly collecting the same
+                // vtable addresses. This is read-only; no collider edits or native calls.
+                static std::uintptr_t lastCollisionCodeImage{};
+                if(lastCollisionCodeImage!=target->imageBase){
+                    std::uintptr_t table{};
+                    if(geometryRead(bp,&table,8)&&table==target->imageBase+0x2874190){
+                        lastCollisionCodeImage=target->imageBase;
+                        std::array<std::uintptr_t,96> seen{};unsigned count=0;
+                        for(unsigned slot=0;slot<96;++slot){
+                            std::uintptr_t fn{};
+                            if(!geometryRead(table+slot*8,&fn,8)||!geometryInImage(*target,fn)
+                                ||!executableMemory(reinterpret_cast<const void*>(fn)))break;
+                            if(std::find(seen.begin(),seen.begin()+count,fn)!=seen.begin()+count)continue;
+                            seen[count++]=fn;
+                            std::array<unsigned char,256> code{};
+                            size_t size=code.size();
+                            if(!geometryRead(fn,code.data(),size)){
+                                size=64;if(!geometryRead(fn,code.data(),size))continue;
+                            }
+                            std::ostringstream dump;dump<<std::hex<<std::setfill('0');
+                            for(size_t n=0;n<size;++n)dump<<std::setw(2)<<unsigned(code[n]);
+                            log("[COLLIDER-NATIVE-CODE] slot="+std::to_string(slot)
+                                +" rva="+geometryHex(fn-target->imageBase)+" bytes="+dump.str());
+                        }
+                        log("[COLLIDER-NATIVE-CODE] complete; inspect clip enable/disable, shape and bounds update paths");
+                    }
+                }
                 // Capture real clip metadata and executable candidate entry points for
                 // offline identification; never call an unknown native query ABI.
                 static unsigned lastClipHandle{};static unsigned long long lastClipGen{};
