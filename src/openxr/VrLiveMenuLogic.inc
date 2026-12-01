@@ -254,7 +254,7 @@ void applyVrLiveModRuntimeState(){
         s.behindHeadWheelActive=false;
         s.behindHeadWheelSide=-1;
         s.dynamicShoulderHolstered=false;
-        s.wheelGripLatched=false;
+        s.wheelSelection={};
         s.wheelCancelDrain.reset();
         kharvox::resetQuickHipGestures(s.quickHolsters);
         KharvoxWeaponSetHolstered(false);
