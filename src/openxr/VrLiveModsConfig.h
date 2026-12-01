@@ -298,9 +298,9 @@ inline VrLivePoint vrLiveShiftedPoint(VrLivePoint p,VrLivePoint shift) {
     return {p.x+shift.x,p.y+shift.y,p.z+shift.z};
 }
 // Entry is the existing body-local upright cylinder. Once occupied, its
-// retention volume is a true 50 cm sphere; the X/Y diameter never grows.
+// retention volume is a true 64 cm sphere; the X/Y diameter never grows.
 // OpenXR local +Z is rearward. The saved anchor stays unchanged.
-inline constexpr float vrLiveZoneRadius(bool = false) noexcept { return .25f; }
+inline constexpr float vrLiveZoneRadius(bool = false) noexcept { return .32f; }
 inline constexpr float vrLiveZoneForwardDepth() noexcept { return .03f; }
 inline constexpr float vrLiveZoneRearDepth() noexcept { return .34f; }
 inline constexpr float vrLiveZoneDepth() noexcept {

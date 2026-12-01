@@ -25,7 +25,7 @@ int main(){
     const auto roundtrip=vrSpatialToLocal(frame,vrSpatialToTracking(frame,p));
     assert(std::abs(p.x-roundtrip.x)<.001f&&std::abs(p.z-roundtrip.z)<.001f);
     assert(vrLiveZoneInside(p,p,false));
-    assert(!vrLiveZoneInside({p.x+.26f,p.y,p.z},p,false));
+    assert(!vrLiveZoneInside({p.x+.33f,p.y,p.z},p,false));
     VrLiveSettings s{};
     assert(vrLiveValidSettings(s));
     assert(s.enabledOverrides[2]==1&&s.enabledOverrides[5]==1);
@@ -53,43 +53,43 @@ int main(){
     assert(std::abs(hips[1].x-.0193224f)<.0000001f);
     assert(std::abs(hips[1].y-.0286265f)<.0000001f);
     assert(std::abs(hips[1].z+.1343255f)<.0000001f);
-    // All four calibrated zones share the same 50 cm cylinder -> sphere policy.
+    // All four calibrated zones share the same 64 cm cylinder -> sphere policy.
     for(auto target:{VrLiveCapture::HipRight,VrLiveCapture::HipLeft,
         VrLiveCapture::WheelRight,VrLiveCapture::WheelLeft}){
         const auto c=vrLiveZoneCenter(s,target);
         auto at=[&](VrLivePoint delta){return vrLiveShiftedPoint(c,delta);};
-        for(auto delta:{VrLivePoint{.24f,0,0},VrLivePoint{0,.24f,0},
+        for(auto delta:{VrLivePoint{.319f,0,0},VrLivePoint{0,.319f,0},
             VrLivePoint{0,0,.339f},VrLivePoint{0,0,-.029f}})
             assert(vrLiveZoneInside(at(delta),c,false));
-        for(auto delta:{VrLivePoint{.251f,0,0},VrLivePoint{0,.251f,0},
-            VrLivePoint{0,0,.341f},VrLivePoint{0,0,-.031f},VrLivePoint{.18f,.18f,0}})
+        for(auto delta:{VrLivePoint{.321f,0,0},VrLivePoint{0,.321f,0},
+            VrLivePoint{0,0,.341f},VrLivePoint{0,0,-.031f},VrLivePoint{.23f,.23f,0}})
             assert(!vrLiveZoneInside(at(delta),c,false));
         VrLiveZoneLatch zone{};
         assert(!vrLiveUpdateZone(zone,at({0,0,-.05f}),c));
         assert(vrLiveUpdateZone(zone,at({0,0,0}),c));
-        assert(vrLiveUpdateZone(zone,at({0,0,-.249f}),c));
-        assert(vrLiveUpdateZone(zone,at({0,0,.249f}),c));
-        assert(vrLiveUpdateZone(zone,at({.249f,0,0}),c));
-        assert(!vrLiveUpdateZone(zone,at({.251f,0,0}),c));
+        assert(vrLiveUpdateZone(zone,at({0,0,-.319f}),c));
+        assert(vrLiveUpdateZone(zone,at({0,0,.319f}),c));
+        assert(vrLiveUpdateZone(zone,at({.319f,0,0}),c));
+        assert(!vrLiveUpdateZone(zone,at({.321f,0,0}),c));
         assert(!zone.inside);
         assert(vrLiveUpdateZone(zone,at({0,0,.339f}),c));
         assert(std::abs(zone.axialOffset-.339f)<.00001f);
-        assert(vrLiveUpdateZone(zone,at({0,0,.58f}),c));
+        assert(vrLiveUpdateZone(zone,at({0,0,.658f}),c));
         assert(vrLiveUpdateZone(zone,at({0,0,.10f}),c));
-        assert(!vrLiveUpdateZone(zone,at({0,0,.08f}),c));
+        assert(!vrLiveUpdateZone(zone,at({0,0,.018f}),c));
         assert(zone.waitForEntryClear); // exit sphere while still in cylinder
-        assert(!vrLiveUpdateZone(zone,at({0,0,.08f}),c));
+        assert(!vrLiveUpdateZone(zone,at({0,0,.018f}),c));
         assert(!vrLiveUpdateZone(zone,at({0,0,-.04f}),c));
-        assert(vrLiveUpdateZone(zone,at({.24f,0,-.02f}),c));
-        assert(vrLiveUpdateZone(zone,at({.24f,0,-.02f}),c)); // no transition flicker
-        assert(!vrLiveUpdateZone(zone,at({.24f,0,.10f}),c)); // true sphere, not cylinder
+        assert(vrLiveUpdateZone(zone,at({.31f,0,-.02f}),c));
+        assert(vrLiveUpdateZone(zone,at({.31f,0,-.02f}),c)); // no transition flicker
+        assert(!vrLiveUpdateZone(zone,at({.31f,0,.10f}),c)); // true sphere, not cylinder
         assert(!vrLiveUpdateZone(zone,at({0,0,0}),c,false));
         assert(!zone.inside&&!zone.waitForEntryClear);
         assert(vrLiveUpdateZone(zone,at({0,0,0}),c));
-        assert(!vrLiveUpdateZone(zone,at({0,.251f,0}),c)); // no vertical widening
+        assert(!vrLiveUpdateZone(zone,at({0,.321f,0}),c)); // no vertical widening
     }
-    assert(std::abs(vrLiveZoneRadius()-.25f)<.00001f);
-    assert(std::abs(vrLiveZoneRadius(true)-.25f)<.00001f);
+    assert(std::abs(vrLiveZoneRadius()-.32f)<.00001f);
+    assert(std::abs(vrLiveZoneRadius(true)-.32f)<.00001f);
     assert(std::abs(vrLiveZoneDepth()-.37f)<.00001f);
     assert(std::abs(vrLiveZoneAxialCenter()-.155f)<.00001f);
     assert(std::abs(vrLiveZoneForwardDepth()-.03f)<.00001f);
