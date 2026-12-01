@@ -101,7 +101,7 @@ internal static class Program
                     var processes = System.Diagnostics.Process.GetProcessesByName(name);
                     try
                     {
-                        if (processes.Any(p => p.Id != current.Id && p.SessionId == current.SessionId && !p.HasExited))
+                        if (processes.Any(p => IsEarlierLauncher(p, current)))
                         {
                             MessageBox.Show("RIPSHIFT is already running.", "RIPSHIFT",
                                 MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -114,6 +114,20 @@ internal static class Program
             return RunLauncher(args);
         }
         finally { instance.ReleaseMutex(); }
+    }
+
+    private static bool IsEarlierLauncher(System.Diagnostics.Process candidate, System.Diagnostics.Process current)
+    {
+        try
+        {
+            // A simultaneous, newer launch may still be displaying its
+            // duplicate warning. It must not cause the mutex owner to exit.
+            return candidate.Id != current.Id && !candidate.HasExited
+                && candidate.SessionId == current.SessionId
+                && candidate.StartTime < current.StartTime;
+        }
+        catch (InvalidOperationException) { return false; } // exited during enumeration
+        catch (System.ComponentModel.Win32Exception) { return false; } // inaccessible process
     }
 
     private static int RunLauncher(string[] args)
