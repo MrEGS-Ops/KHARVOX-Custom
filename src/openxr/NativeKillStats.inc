@@ -41,6 +41,7 @@ bool saveKillStats(){
     if(!MoveFileExA(tmp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))return false;
     k.dirty=false;k.lastSave=GetTickCount64();return true;
 }
+int readCurrentNativeMission(std::string* rawIdentity);
 void serviceKillStats(bool playable,bool frontMenu,std::uint64_t generation,std::uint64_t now){
     auto& k=s.killStats;
     if(!k.loaded){
@@ -49,16 +50,20 @@ void serviceKillStats(bool playable,bool frontMenu,std::uint64_t generation,std:
         std::string tag;unsigned schema{};std::uint64_t campaign{},lifetime{};
         if(in>>tag>>schema>>campaign>>lifetime&&tag=="schema"&&schema==1&&campaign<=lifetime&&lifetime<1000000000000ULL){k.campaign=campaign;k.lifetime=lifetime;}
     }
+    const bool wasBlocked=k.awaitingRollback;
+    kharvox::observeKillDeaths(k,KharvoxHudCampaignSessionDeaths());
     if(frontMenu){kharvox::invalidateKillStats(k);}
     else if(playable&&(!k.lastPoll||now-k.lastPoll>=50)){
         k.lastPoll=now;
         std::uintptr_t identity{};std::uint64_t total{};
         if(readNativeKillTotal(identity,total)){
             const auto prior=k.session;
-            kharvox::observeKillStats(k,identity,generation,total,now);
+            const int mission=readCurrentNativeMission(nullptr);
+            kharvox::observeKillStats(k,identity,generation,mission,total,now);
             if(k.session!=prior)log("[KILL-STATS] candidate slot=0 total="+std::to_string(k.current)+" delta="+std::to_string(k.session-prior)+" session="+std::to_string(k.session));
         }else kharvox::invalidateKillStats(k);
     }
+    if(wasBlocked!=k.awaitingRollback)log(std::string("[KILL-STATS] ")+(k.awaitingRollback?"credit blocked: awaiting native rollback":"rollback/new mission confirmed; high-water guard active")+" mission="+std::to_string(k.mission)+" native="+std::to_string(k.current)+" high_water="+std::to_string(k.highWater));
     if(k.dirty&&(!playable||now-k.lastSave>=1000)&&!saveKillStats())k.lastSave=now;
 }
 

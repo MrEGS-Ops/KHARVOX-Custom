@@ -31,14 +31,40 @@ int main(){
     assert(levelRunMissionLabel("campaign/01")=="01  The UAC");
     assert(levelRunMissionLabel("")=="MISSION NOT IDENTIFIED");
     assert(levelRunMissionLabel("unknown/map")=="MISSION NOT IDENTIFIED");
-    KillStats kills{};observeKillStats(kills,1,1,10,100);
+    KillStats kills{};observeKillStats(kills,1,1,0,10,100);
     assert(kills.current==10&&kills.session==0);
-    observeKillStats(kills,1,1,13,200);observeKillStats(kills,1,1,14,900);
+    observeKillDeaths(kills,0);
+    observeKillStats(kills,1,1,0,13,200);observeKillStats(kills,1,1,0,14,900);
     assert(kills.streak==4&&kills.session==4&&kills.lifetime==4);
     assert(killStreakOpacity(kills,1000)==1.f&&killStreakOpacity(kills,2600)==0.f);
-    observeKillStats(kills,1,2,2,2700);assert(kills.current==2&&kills.session==4&&kills.streak==0);
-    observeKillStats(kills,1,2,3,2800);assert(kills.session==5&&kills.streak==1);
-    invalidateKillStats(kills);observeKillStats(kills,2,2,20,2900);assert(kills.session==5);
+    observeKillDeaths(kills,1);
+    invalidateKillStats(kills);
+    observeKillStats(kills,2,2,0,2,2700);
+    assert(kills.current==2&&kills.session==4&&kills.streak==0&&!kills.awaitingRollback);
+    observeKillStats(kills,2,2,0,14,2800);
+    assert(kills.session==4&&kills.streak==0);
+    observeKillStats(kills,2,2,0,15,2900);
+    assert(kills.session==5&&kills.campaign==5&&kills.lifetime==5&&kills.streak==1);
+    // Repeated death cannot re-credit the same kills, even with a new native pointer.
+    observeKillDeaths(kills,2);
+    observeKillStats(kills,3,3,0,2,3000);
+    observeKillStats(kills,3,3,0,15,3100);
+    assert(kills.session==5);
+    // A counter that does not roll back is not safe to credit after death.
+    observeKillDeaths(kills,3);
+    observeKillStats(kills,3,4,0,15,3200);
+    observeKillStats(kills,3,4,0,30,3300);
+    assert(kills.awaitingRollback&&kills.session==5);
+    // Actual new mission permits fresh progress, never a loaded baseline.
+    observeKillStats(kills,4,5,1,20,3400);
+    assert(!kills.awaitingRollback&&kills.session==5);
+    observeKillStats(kills,4,5,1,21,3500);
+    assert(kills.session==6);
+    invalidateKillStats(kills);
+    observeKillStats(kills,5,5,1,25,3600);
+    assert(kills.session==6);
+    observeKillStats(kills,5,5,-1,26,3700);
+    assert(!kills.valid&&kills.session==6);
     // The completed record is permanent, its XR result toast is not.
     assert(!levelResultNoticeVisible(0,20000));
     assert(!levelResultNoticeVisible(10000,9999));
