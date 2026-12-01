@@ -343,6 +343,7 @@ struct State {
     kharvox::MenuHoverCueState menuHoverCueState{};
     kharvox::ControllerZoneCue menuHoverCue{}; // right-hand pointer only
     std::array<bool,2> headZoneEntered{},hipZoneEntered{};
+    std::array<kharvox::VrLiveZoneLatch,2> headZoneLatch{},hipZoneLatch{};
     bool shoulderZoneEntered{};
     kharvox::WeaponWheelStickHapticState wheelStickHaptics{};
     // Retired standalone remap. Gunslinger alone owns behind-head wheel input.
@@ -3839,6 +3840,7 @@ void updateGameplayActions(XrTime displayTime){
         KharvoxCameraResetCombatTimeDilation();
         KharvoxCameraServiceSuperShotgunNativeReloadReplay(false,false);
         s.handZoneCues={};s.headZoneEntered={};s.hipZoneEntered={};
+        s.headZoneLatch={};s.hipZoneLatch={};
         kharvox::resetQuickHipGestures(s.quickHolsters);
         s.shoulderZoneEntered=false;
         s.weaponSelectPressed=false;s.weaponSelectNativeStarted=false;s.weaponWheelOpened=false;
@@ -4261,21 +4263,25 @@ void updateGameplayActions(XrTime displayTime){
     bool behindHeadWheelRequested=false;
     if(anyGestureWheelEnabled&&gameplay&&s.trackingHeadPositionValid
         &&s.headZeroValid&&s.headZeroPositionValid){
-        auto insideZone=[&](int side,bool active)->bool{
+        std::array<bool,2> wheelEntry{};
+        auto insideZone=[&](int side)->bool{
             const auto& controller=side==0?s.rightGripController:s.leftGripController;
-            if(!controller.valid||!controller.positionTracked)return false;
-            if(s.vrHandMenu.spatialZoneLock&&!s.vrHandMenu.spatialFrame.valid)return false;
+            auto& zone=s.headZoneLatch[side];
+            if(!controller.valid||!controller.positionTracked
+                ||(s.vrHandMenu.spatialZoneLock&&!s.vrHandMenu.spatialFrame.valid)){
+                zone={};return false;
+            }
             const auto point=gunslingerHandPoint(controller,side==0);
-            const auto& cfg=gunslingerPositionSettings();
-            if(s.vrHandMenu.spatialZoneLock)
-                return kharvox::vrLiveZoneInside(point,kharvox::vrLiveZoneCenter(cfg,
-                    side==0?kharvox::VrLiveCapture::WheelRight:kharvox::VrLiveCapture::WheelLeft),active);
-            return kharvox::vrLiveWheelInside(point,active,cfg.wheelShift[side]);
+            const auto center=kharvox::vrLiveZoneCenter(gunslingerPositionSettings(),
+                side==0?kharvox::VrLiveCapture::WheelRight:kharvox::VrLiveCapture::WheelLeft);
+            const bool inside=kharvox::vrLiveUpdateZone(zone,point,center);
+            wheelEntry[side]=inside&&kharvox::vrLiveZoneInside(point,center,false);
+            return inside;
         };
         // Independent zone-entry cues for BOTH hands. Wheel-side indices
         // are 0=right,1=left; haptic indices are the inverse.
         for(int side=0;side<2;++side){
-            const bool insideHead=insideZone(side,s.headZoneEntered[side]);
+            const bool insideHead=insideZone(side);
             if(insideHead&&!s.headZoneEntered[side]){
                 if(s.vrHandMenu.manualResearchGroup==18)++s.vrHandMenu.anchorWheelEvents;
                 kharvox::queuePhysicalZoneEntryCue(
@@ -4286,14 +4292,14 @@ void updateGameplayActions(XrTime displayTime){
         int selectedSide=s.behindHeadWheelActive?s.behindHeadWheelSide:-1;
         const bool selectedAvailable=selectedSide==0?rightWheelEnabled
             :selectedSide==1?leftWheelEnabled:false;
-        bool inside=selectedAvailable&&insideZone(selectedSide,true);
+        bool inside=selectedAvailable&&s.headZoneEntered[selectedSide];
         if(!selectedAvailable){
             selectedSide=-1;
             const int first=s.weaponHandLeft?1:0;
             for(int attempt=0;attempt<2;++attempt){
                 const int side=attempt==0?first:1-first;
                 if((side==0?rightWheelEnabled:leftWheelEnabled)
-                    &&insideZone(side,false)){selectedSide=side;inside=true;break;}
+                    &&wheelEntry[side]){selectedSide=side;inside=true;break;}
             }
         }
         const bool wheelGripHeld=selectedSide==0
@@ -4360,7 +4366,7 @@ void updateGameplayActions(XrTime displayTime){
         s.motionWheelState={};
         s.wheelSelection={};
         s.wheelCancelDrain.reset();
-        s.headZoneEntered={};
+        s.headZoneEntered={};s.headZoneLatch={};
         if(!gameplay||!anyGestureWheelEnabled)kharvox::gunslingerCancelPending(s.gunslingerTutorial);
         else s.gunslingerTutorial.wheelSelectionLocked=false;
     }
@@ -4577,9 +4583,10 @@ void updateGameplayActions(XrTime displayTime){
             if(hand.valid&&hand.positionTracked
                 &&(!s.vrHandMenu.spatialZoneLock||s.vrHandMenu.spatialFrame.valid)){
                 const auto p=gunslingerHandPoint(hand,side==0);
-                inside=kharvox::vrLiveHipInside(p,s.quickHolsters.gestures[side].inside,
-                    gunslingerPositionSettings().hipShift[side]);
-            }
+                const auto center=kharvox::vrLiveZoneCenter(gunslingerPositionSettings(),
+                    side==0?kharvox::VrLiveCapture::HipRight:kharvox::VrLiveCapture::HipLeft);
+                inside=kharvox::vrLiveUpdateZone(s.hipZoneLatch[side],p,center);
+            }else s.hipZoneLatch[side]={};
             const bool held=readFloatAction(side==0
                 ?s.rightWeaponGrip:s.leftWeaponGrip)>.55f;
             // Native DOOM tracks one equipped gun, not the physical
@@ -4665,7 +4672,7 @@ void updateGameplayActions(XrTime displayTime){
             }
         }
     }else{
-        s.hipZoneEntered={};
+        s.hipZoneEntered={};s.hipZoneLatch={};
         s.gunslingerTutorial.hipReleaseReady=false;
         kharvox::resetQuickHipGestures(s.quickHolsters);
     }
@@ -10438,8 +10445,8 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
     // Visualise the current zone before placing it in the normal Gunslinger
     // settings. During placement the unsaved draft follows held Grip and
     // freezes at the last valid position on release; matching trigger commits.
-    // Two circular end faces and two side outlines show the cylinder's actual entry bounds.
-    std::array<XrCompositionLayerQuad,8> gunslingerZoneLayers{};
+    // Entry cylinder or three orthogonal great circles of the active sphere.
+    std::array<XrCompositionLayerQuad,16> gunslingerZoneLayers{};
     uint32_t gunslingerZoneLayerCount{};
     const auto& zm=s.vrHandMenu;
     const bool zoneCapturing=zm.mode==kharvox::VrHandMenuMode::Calibrating
@@ -10476,6 +10483,10 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
             centerWorld=addVector(s.trackingHeadPosition,{p.x,p.y,p.z});
             zoneRotation=yawQuaternion(zm.spatialFrame.yaw);
         }
+        const auto& latch=zoneCapturing?zm.gunslingerZonePreviewCue.zone:
+            (target==C::HipRight||target==C::HipLeft
+                ?s.hipZoneLatch[right?0:1]:s.headZoneLatch[right?0:1]);
+        const bool sphere=latch.inside;
         const float diameter=2.f*kharvox::vrLiveZoneRadius();
         const float depth=kharvox::vrLiveZoneDepth();
         // Atlas top: circular rim, bottom: rectangular axial silhouette.
@@ -10491,7 +10502,7 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
             {diameter*rimScale,diameter*rimScale},{diameter*rimScale,diameter*rimScale},
             {diameter*rimScale,depth*rimScale},{depth*rimScale,diameter*rimScale}
         }};
-        for(size_t ring=0;ring<(zoneInvestigating?2u:4u);++ring){
+        for(size_t ring=0;ring<(sphere?3u:zoneInvestigating?2u:4u);++ring){
             auto& marker=gunslingerZoneLayers[gunslingerZoneLayerCount++];
             marker=XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
             marker.layerFlags=XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
@@ -10499,12 +10510,13 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
             marker.eyeVisibility=XR_EYE_VISIBILITY_BOTH;
             marker.subImage.swapchain=gunslingerZonePreview.handle;
             const auto tile=static_cast<int32_t>(gunslingerZonePreview.width);
-            marker.subImage.imageRect={{0,ring<2?0:tile},{tile,tile}};
-            const float axialOffset=ring==0?kharvox::vrLiveZoneRearDepth():
-                ring==1?-kharvox::vrLiveZoneForwardDepth():kharvox::vrLiveZoneAxialCenter();
+            marker.subImage.imageRect={{0,sphere||ring<2?0:tile},{tile,tile}};
+            const float axialOffset=sphere?latch.axialOffset:(
+                ring==0?kharvox::vrLiveZoneRearDepth():
+                ring==1?-kharvox::vrLiveZoneForwardDepth():kharvox::vrLiveZoneAxialCenter());
             marker.pose.position=addVector(centerWorld,rotateVector(zoneRotation,{0.f,0.f,axialOffset}));
-            marker.pose.orientation=multiply(zoneRotation,orientations[ring]);
-            marker.size=sizes[ring];
+            marker.pose.orientation=multiply(zoneRotation,orientations[sphere&&ring>0?ring+1:ring]);
+            marker.size=sphere?XrExtent2Df{diameter*rimScale,diameter*rimScale}:sizes[ring];
         }
         }
     }

@@ -443,15 +443,7 @@ void updateVrLiveZoneDraft(){
     const auto point=gunslingerHandPoint(controller,right);
     if(kharvox::vrLiveUpdateZoneDraft(m.gunslingerZoneDraft,
         gripHeld,true,point,target))m.gunslingerZoneDraftValid=true;
-    bool entered=false;
-    if(m.spatialZoneLock){
-        auto& cue=m.gunslingerZonePreviewCue;
-        if(gripHeld||!m.gunslingerZoneDraftValid)cue={};
-        else{
-            const bool inside=kharvox::vrLiveZoneInside(point,m.gunslingerZoneDraft,cue.sampled&&cue.inside);
-            entered=cue.sampled&&!cue.inside&&inside;cue={true,inside};
-        }
-    }else entered=kharvox::vrLiveZonePreviewEnter(m.gunslingerZonePreviewCue,target,
+    const bool entered=kharvox::vrLiveZonePreviewEnter(m.gunslingerZonePreviewCue,target,
         m.gunslingerZoneDraft,point,gripHeld,m.gunslingerZoneDraftValid);
     if(entered){
         kharvox::queuePhysicalZoneEntryCue(s.handZoneCues[right?1:0],

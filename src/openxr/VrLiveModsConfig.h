@@ -297,30 +297,56 @@ inline bool vrLiveValidSettings(const VrLiveSettings& s) {
 inline VrLivePoint vrLiveShiftedPoint(VrLivePoint p,VrLivePoint shift) {
     return {p.x+shift.x,p.y+shift.y,p.z+shift.z};
 }
-// Shared body-local, upright cylinder. X/Y is the circular face, Z is
-// front-to-back thickness (OpenXR local +Z is rearward). The saved
-// controller position is an anchor near the front, not the geometric centre.
-// Keep narrow forward entry and extend rearward for comfortable overreach.
-inline constexpr float vrLiveZoneRadius(bool expanded=false) noexcept {
-    return expanded?.32f:.25f;
+// Entry is the existing body-local upright cylinder. Once occupied, its
+// retention volume is a true 50 cm sphere; the X/Y diameter never grows.
+// OpenXR local +Z is rearward. The saved anchor stays unchanged.
+inline constexpr float vrLiveZoneRadius(bool = false) noexcept { return .25f; }
+inline constexpr float vrLiveZoneForwardDepth() noexcept { return .03f; }
+inline constexpr float vrLiveZoneRearDepth() noexcept { return .34f; }
+inline constexpr float vrLiveZoneDepth() noexcept {
+    return vrLiveZoneForwardDepth()+vrLiveZoneRearDepth();
 }
-inline constexpr float vrLiveZoneForwardDepth(bool expanded=false) noexcept {
-    // Keep forward entry narrow; an already active zone tolerates more
-    // forward hand movement before exit/confirmation/cancellation.
-    return expanded?.10f:.03f;
+inline constexpr float vrLiveZoneAxialCenter() noexcept {
+    return (vrLiveZoneRearDepth()-vrLiveZoneForwardDepth())*.5f;
 }
-inline constexpr float vrLiveZoneRearDepth(bool expanded=false) noexcept {
-    return expanded?.355f:.34f;
+inline bool vrLiveZoneInside(VrLivePoint p,VrLivePoint c,bool expanded,
+                             float axialOffset=0.f) noexcept {
+    const float x=p.x-c.x,y=p.y-c.y,z=p.z-c.z,r=vrLiveZoneRadius();
+    if(expanded){
+        const float dz=z-axialOffset;
+        return x*x+y*y+dz*dz<=r*r;
+    }
+    return x*x+y*y<=r*r&&z>=-vrLiveZoneForwardDepth()&&z<=vrLiveZoneRearDepth();
 }
-inline constexpr float vrLiveZoneDepth(bool expanded=false) noexcept {
-    return vrLiveZoneForwardDepth(expanded)+vrLiveZoneRearDepth(expanded);
-}
-inline constexpr float vrLiveZoneAxialCenter(bool expanded=false) noexcept {
-    return (vrLiveZoneRearDepth(expanded)-vrLiveZoneForwardDepth(expanded))*.5f;
-}
-inline bool vrLiveZoneInside(VrLivePoint p,VrLivePoint c,bool expanded) noexcept {
-    const float x=p.x-c.x,y=p.y-c.y,z=p.z-c.z,r=vrLiveZoneRadius(expanded);
-    return x*x+y*y<=r*r&&z>=-vrLiveZoneForwardDepth(expanded)&&z<=vrLiveZoneRearDepth(expanded);
+struct VrLiveZoneLatch {
+    bool inside{},waitForEntryClear{};
+    float axialOffset{};
+};
+inline bool vrLiveUpdateZone(VrLiveZoneLatch& state,VrLivePoint p,VrLivePoint c,
+                            bool tracked=true) noexcept {
+    if(!tracked||!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.z)
+        ||!std::isfinite(c.x)||!std::isfinite(c.y)||!std::isfinite(c.z)){
+        state={};return false;
+    }
+    const bool entry=vrLiveZoneInside(p,c,false);
+    if(state.inside){
+        if(vrLiveZoneInside(p,c,true,state.axialOffset))return true;
+        state={};
+        // Sphere and cylinder are not nested. Do not reopen immediately if
+        // the exit point is still inside the entry cylinder.
+        state.waitForEntryClear=entry;
+        return false;
+    }
+    if(state.waitForEntryClear){
+        if(!entry)state={};
+        return false;
+    }
+    if(!entry)return false;
+    // Freeze only the depth at entry; preserve calibrated lateral/vertical
+    // centre. Even a rear or rim entry starts inside the retention sphere.
+    state.inside=true;
+    state.axialOffset=p.z-c.z;
+    return true;
 }
 inline bool vrLiveHipInside(VrLivePoint p,bool expanded,VrLivePoint shift){
     return vrLiveZoneInside(p,vrLiveShiftedPoint(vrLiveHipDefaultCenter(),shift),expanded);
@@ -409,7 +435,7 @@ inline bool vrLiveUpdateZoneDraft(VrLivePoint& draft,bool gripHeld,bool tracked,
 }
 // Freeze preview entry state on Grip release; no cue until a genuine
 // outside-to-inside crossing. Reuse gameplay bounds/hysteresis exactly.
-struct VrZonePreviewCue { bool sampled{},inside{}; };
+struct VrZonePreviewCue { bool sampled{},inside{}; VrLiveZoneLatch zone{}; };
 inline bool vrLiveZonePreviewEnter(VrZonePreviewCue& state,VrLiveCapture target,
     VrLivePoint draft,VrLivePoint hand,bool gripHeld,bool tracked) noexcept {
     if(!tracked||gripHeld||!vrLiveIsGunslingerCapture(target)
@@ -417,9 +443,9 @@ inline bool vrLiveZonePreviewEnter(VrZonePreviewCue& state,VrLiveCapture target,
         ||!std::isfinite(draft.x)||!std::isfinite(draft.y)||!std::isfinite(draft.z)){
         state={};return false;
     }
-    const bool inside=vrLiveZoneInside(hand,draft,state.sampled&&state.inside);
+    const bool inside=vrLiveUpdateZone(state.zone,hand,draft);
     const bool entry=state.sampled&&!state.inside&&inside;
-    state={true,inside};
+    state.sampled=true;state.inside=inside;
     return entry;
 }
 inline bool vrLiveCapturePoint(VrLiveSettings& s,VrLiveCapture target,
