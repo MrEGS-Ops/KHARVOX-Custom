@@ -37,6 +37,7 @@ inline PunchVec punchUnit(PunchVec v){
     return punchFinite(v)&&std::isfinite(n)&&n>.0001f?PunchVec{v.x/n,v.y/n,v.z/n}:PunchVec{};
 }
 inline constexpr int punchTargetCount=13;
+inline constexpr int punchRingMinRadius=100,punchRingMaxRadius=250;
 struct PunchTarget {float x,y;};
 inline constexpr std::array<PunchTarget,punchTargetCount> punchTargets{{
     {0,0},{0,-.5f},{.5f,0},{0,.5f},{-.5f,0},{0,-1},{.7071f,-.7071f},{1,0},
@@ -66,7 +67,7 @@ inline bool calibratedPunchDirection(const PunchDirectionProfile& p,PunchVec pos
 }
 // One target sequence, either physical hand. Trigger owns the entire stroke.
 struct PunchCalibrationDraft {
-    int sample{},radius{210},activeHand{-1};
+    int sample{},radius{punchRingMaxRadius},activeHand{-1};
     bool tracked{};
     PunchVec start{};
     float peak{};

@@ -101,7 +101,7 @@ struct VrLiveSettings {
     float smoothTurnSpeedDegreesPerSec{0.f}; // 0 inherits the desktop launcher speed
 float punchSpeedMetersPerSec{2.8f};
     std::array<PunchDirectionProfile,2> punchProfiles{};
-    int punchRingRadius{210};
+    int punchRingRadius{punchRingMaxRadius};
     int punchHands{2}; // 0 right, 1 left, 2 both
     bool deathCounterEnabled{}; // optional: never clutter the headset by default
     int deathCounterCorner{statsPixelPosition(8,102)}; // deaths: upper left
@@ -316,7 +316,7 @@ inline bool vrLiveValidSettings(const VrLiveSettings& s) {
         &&std::isfinite(s.punchSpeedMetersPerSec)
         &&s.punchSpeedMetersPerSec>=.5f&&s.punchSpeedMetersPerSec<=5.f
         &&punchProfileValid(s.punchProfiles[0])&&punchProfileValid(s.punchProfiles[1])
-        &&s.punchRingRadius>=100&&s.punchRingRadius<=250
+        &&s.punchRingRadius>=punchRingMinRadius&&s.punchRingRadius<=punchRingMaxRadius
         &&s.punchHands>=0&&s.punchHands<=2
         &&std::isfinite(s.smoothTurnSpeedDegreesPerSec)
         &&(s.smoothTurnSpeedDegreesPerSec==0.f

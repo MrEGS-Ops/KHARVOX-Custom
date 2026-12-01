@@ -724,7 +724,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
         d.tracked=rightTracked||leftTracked;
         if(bEdge){m.mode=kharvox::VrHandMenuMode::Menu;m.message="Cancelled. Previous settings kept.";d={};}
         else if(control){
-            if(button==0||button==1){d.radius=std::clamp(d.radius+(button==0?-20:20),100,250);m.message="Ring resized.";}
+            if(button==0||button==1){d.radius=std::clamp(d.radius+(button==0?-20:20),kharvox::punchRingMinRadius,kharvox::punchRingMaxRadius);m.message="Ring resized.";}
             else if(button==2){kharvox::punchCalibrationCancelStroke(d);m.message="Retry this target.";}
             else if(button==3){kharvox::punchCalibrationUndo(d);m.message="Previous punch removed.";}
             else {const int radius=d.radius;d={};d.radius=radius;m.message="Restarted.";}

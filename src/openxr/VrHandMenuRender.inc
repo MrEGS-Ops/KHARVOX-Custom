@@ -328,10 +328,10 @@ void paintVrHandMenu() {
             const std::string hand=d.activeHand<0?"EITHER HAND":d.activeHand==0?"RIGHT HAND":"LEFT HAND";
             write(40,49,hand+"  /  TARGET "+std::to_string(target+1)+" of 13",RGB(84,233,214));
             SelectObject(dc,regular);
-            write(40,80,!d.tracked?"WAITING FOR TRACKING":
-                d.activeHand<0?"HOLD TRIGGER":"PUNCH AT YELLOW",RGB(255,225,54));
+            write(40,74,!d.tracked?"WAITING FOR TRACKING":
+                d.activeHand<0?"HOLD TRIGGER BEFORE YOU PUNCH":"KEEP TRIGGER HELD / PUNCH AT YELLOW",RGB(255,225,54));
             SelectObject(dc,smallFont);
-            write(40,113,d.activeHand<0?"Look straight ahead. Either hand.":"RELEASE trigger at full extension, before returning.",white);
+            write(40,100,"RELEASE at full extension, before returning.",white);
             const int cx=480,cy=382,r=d.radius,k=int(r*.7071f);
             HPEN pen=CreatePen(PS_SOLID,2,RGB(76,120,135));
             auto oldPen=SelectObject(dc,pen);auto oldBrush=SelectObject(dc,GetStockObject(NULL_BRUSH));
@@ -350,7 +350,8 @@ void paintVrHandMenu() {
             char speed[90]{};std::snprintf(speed,sizeof(speed),"Suggested speed: %.1f m/s",kharvox::punchCalibrationSpeed(d,s.vrLiveSettings.punchSpeedMetersPerSec));
             write(40,78,speed,white);write(40,113,"A / RIGHT TRIGGER: SAVE     B: CANCEL",RGB(255,225,54));
         }
-        if(!m.message.empty()){fill(20,592,920,46,RGB(18,29,38));write(40,603,m.message,white);}
+        // Keep feedback outside the largest target ring, including the bottom target.
+        if(!m.message.empty()){fill(16,440,190,120,RGB(18,29,38));wrap(26,450,170,100,m.message,white);}
         const char* buttons[]{"- RING","+ RING","RETRY","UNDO","RESTART"};
         const int hover=kharvox::punchCalibrationButton(m.cursorX,m.cursorY);
         for(int i=0;i<5;++i){const int x=20+i*184;fill(x,649,180,55,i==hover?RGB(52,83,99):RGB(25,39,49));write(x+14,665,buttons[i],i==hover?RGB(255,225,54):white);}
