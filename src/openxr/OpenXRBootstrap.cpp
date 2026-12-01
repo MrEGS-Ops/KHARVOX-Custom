@@ -469,7 +469,6 @@ struct State {
     unsigned long long objectGripSessionGeneration{};
     bool objectGripInputConsumed{},objectGripConsumeTriggerUntilRelease{};
     bool objectGripCalibrating{},objectGripWasHeld{};
-    std::array<bool,2> objectGripGestureOwned{}; // right, left physical hand
     // RT may be pressed before world-float Grip release is authoritative.
     bool objectGripSaveQueued{};
     unsigned objectGripSaveWaitRevision{};
@@ -4239,19 +4238,6 @@ void updateGameplayActions(XrTime displayTime){
         ||(gameplay&&pistolGrapple.busy())
 #endif
         ;
-    // Reserve the physical support Grip before hip/wheel arbitration.
-    const int objectSupportSide=s.weaponHandLeft?0:1;
-    const bool grabTargetEligible=gameplay&&s.vrHandMenu.objectGrappleActive()
-        &&!s.behindHeadWheelActive&&!s.twoHandLatched&&!s.twoHandCalibrationMode
-        &&!supportGripInCaptureRange()&&KharvoxCameraObjectGripTargetStatus()==2;
-    for(int side=0;side<2;++side){
-        const bool down=readFloatAction(side==0?s.rightWeaponGrip:s.leftWeaponGrip)>.55f;
-        const bool attached=(nativeObjectAttached&&equipmentGripAttachment.physicalHand==unsigned(side==0))
-            ||(s.objectGripWasHeld&&side==objectSupportSide);
-        s.objectGripGestureOwned[side]=kharvox::objectGripOwnsWeaponGesture(
-            s.objectGripGestureOwned[side],gameplay,down,attached,
-            grabTargetEligible&&side==objectSupportSide);
-    }
     // Independent vertical deadzone; never rescale X or alter turn sensitivity.
     constexpr float rightStickVerticalDeadzone=.4f;
     const float rightStickY=std::isfinite(s.rightStick.y)
@@ -4278,7 +4264,6 @@ void updateGameplayActions(XrTime displayTime){
     if(anyGestureWheelEnabled&&gameplay&&s.trackingHeadPositionValid
         &&s.headZeroValid&&s.headZeroPositionValid){
         auto insideZone=[&](int side,bool active)->bool{
-            if(s.objectGripGestureOwned[side])return false;
             const auto& controller=side==0?s.rightGripController:s.leftGripController;
             if(!controller.valid||!controller.positionTracked)return false;
             if(s.vrHandMenu.spatialZoneLock&&!s.vrHandMenu.spatialFrame.valid)return false;
@@ -4313,8 +4298,9 @@ void updateGameplayActions(XrTime displayTime){
                     &&insideZone(side,false)){selectedSide=side;inside=true;break;}
             }
         }
-        const bool wheelGripHeld=selectedSide>=0&&!s.objectGripGestureOwned[selectedSide]
-            &&readFloatAction(selectedSide==0?s.rightWeaponGrip:s.leftWeaponGrip)>.55f;
+        const bool wheelGripHeld=selectedSide==0
+            ?readFloatAction(s.rightWeaponGrip)>.55f
+            :selectedSide==1&&readFloatAction(s.leftWeaponGrip)>.55f;
         if(wheelGripHeld&&(inside||s.behindHeadWheelActive))s.wheelGripLatched=true;
         if(!wheelGripHeld)s.wheelGripLatched=false;
         // Exit always closes the wheel. Grip HELD on exit confirms; no Grip
@@ -4420,7 +4406,6 @@ void updateGameplayActions(XrTime displayTime){
     const bool cycleEquipment=s.equipmentGrip.update(supportGripDown,
         gameplay&&!objectGripCalibrationOwnsInput
             &&!s.behindHeadWheelActive
-            &&!s.objectGripGestureOwned[s.weaponHandLeft?0:1]
             &&!s.wheelSupportGripSuppressedUntilRelease,
         supportGripController().valid&&weaponController().valid,
         s.twoHandLatched||s.twoHandCalibrationMode||supportGripInCaptureRange(),displayTime);
@@ -4444,8 +4429,6 @@ void updateGameplayActions(XrTime displayTime){
     // A native keyboard hotkey is immediate, but DOOM may not equip the
     // requested weapon until a later game frame. Keep the previous gun in its
     // original physical hand until the requested weapon is truly equipped.
-    if(s.quickHipPendingTransfer.active&&s.objectGripGestureOwned[s.quickHipPendingTransfer.leftWeaponHand?1:0])
-        s.quickHipPendingTransfer={};
     const bool pendingHipLeft=s.quickHipPendingTransfer.leftWeaponHand;
     const auto pendingHipWeapon=s.quickHipPendingTransfer.weapon;
     const auto hipTransfer=kharvox::quickHipPollTransfer(
@@ -4594,12 +4577,6 @@ void updateGameplayActions(XrTime displayTime){
        &&!weaponWheelActive&&!s.behindHeadWheelActive&&!s.twoHandCalibrationMode
        &&s.trackingHeadPositionValid&&s.headZeroValid){
         for(int side=0;side<2;++side){
-            if(s.objectGripGestureOwned[side]){
-                auto& gesture=s.quickHolsters.gestures[side];
-                gesture={};gesture.gripWasDown=readFloatAction(side==0?s.rightWeaponGrip:s.leftWeaponGrip)>.55f;
-                s.hipZoneEntered[side]=false;
-                continue;
-            }
             const auto& hand=side==0?s.rightGripController:s.leftGripController;
             bool inside=false;
             if(hand.valid&&hand.positionTracked
