@@ -78,6 +78,46 @@ internal static class Program
             return 0;
         }
 
+        // A stable name, independent of build or installation directory.
+        // Acquire before migrations, layer cleanup, or any game launch.
+        // Internal VR intro and CI self-test modes above are not launchers.
+        using var instance = new System.Threading.Mutex(false, @"Local\MrEGS.RIPSHIFT.Launcher");
+        bool ownsInstance;
+        try { ownsInstance = instance.WaitOne(0); }
+        catch (System.Threading.AbandonedMutexException) { ownsInstance = true; }
+        if (!ownsInstance)
+        {
+            MessageBox.Show("RIPSHIFT is already running.", "RIPSHIFT",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return 0;
+        }
+        try
+        {
+            // Older packaged copies predate the mutex. Detect those as well.
+            using (var current = System.Diagnostics.Process.GetCurrentProcess())
+            {
+                foreach (var name in new[] { "_RIPSHIFT", "RIPSHIFT", current.ProcessName }.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    var processes = System.Diagnostics.Process.GetProcessesByName(name);
+                    try
+                    {
+                        if (processes.Any(p => p.Id != current.Id && p.SessionId == current.SessionId && !p.HasExited))
+                        {
+                            MessageBox.Show("RIPSHIFT is already running.", "RIPSHIFT",
+                                MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            return 0;
+                        }
+                    }
+                    finally { foreach (var process in processes) process.Dispose(); }
+                }
+            }
+            return RunLauncher(args);
+        }
+        finally { instance.ReleaseMutex(); }
+    }
+
+    private static int RunLauncher(string[] args)
+    {
         // Migrate bridge-enabled launcher settings into portable UserData
         // before headless or GUI paths load any saved preferences.
         LauncherUserData.Migrate();
