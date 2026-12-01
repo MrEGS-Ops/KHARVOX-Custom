@@ -493,6 +493,11 @@ struct State {
     std::uint64_t levelRecordStartGeneration{},levelRecordKillBaseline{},levelStartNoticeMs{};
     std::uint64_t levelCountdownStartedMs{},levelCountdownGeneration{},levelCountdownDeaths{};
     int levelCountdownLastCue{},levelCountdownMission{-1};
+    unsigned restartTrialPhase{}; // 1 wait for restart, 2 diagnostic countdown/run
+    std::uint64_t restartTrialGeneration{},restartTrialArmedAt{},restartTrialReadyAt{};
+    int restartTrialMission{-1};
+    bool restartTrialInterrupted{};
+    std::string restartTrialStatus{"Not tested."};
     // Display-only, monotonic five-second completion toast; never persisted.
     std::atomic<std::uint64_t> levelResultNoticeStartedAtMs{};
     kharvox::LevelSummary levelSummary{};
@@ -3486,6 +3491,17 @@ bool resetCampaignRunTimeSaved(){
 // opt-in ranked attempts keep their own independent timer/death totals. Neither
 // can be shortened by the RIPSHIFT menu, Hayden, death or checkpoint loading.
 #include "NativeKillStats.inc"
+// Explicit user-driven restart trial. A generation change is evidence of a
+// transition, not proof of the native Restart Mission command.
+void finishRestartTrial(const std::string& status){
+    if(s.restartTrialPhase==2){
+        s.levelCountdownStartedMs=0;s.levelCountdownLastCue=0;s.levelRunCues={};
+        if(s.levelProgress.armed)kharvox::levelProgressStopRecord(s.levelProgress);
+        s.levelStartNoticeMs=0;
+    }
+    s.restartTrialPhase=0;s.restartTrialStatus=status;
+    log("[MISSION-RESTART] "+status+"; diagnostic only; no ranked record saved");
+}
 void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t now) {
     auto& progress=s.levelProgress;
     auto& live=s.levelLiveStats;
@@ -3495,6 +3511,39 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
     const bool nativePause=KharvoxHudPauseMenuActive();
     serviceKillStats(levelPlayable||completedMenu,frontMenuContext,generation,now);
     serviceMapIdentityResearch(levelPlayable,now);
+    const bool restartReady=levelPlayable&&!completedMenu&&!nativePause&&!frontMenuContext
+        &&!KharvoxHudDeathMenuActive()&&!KharvoxHudFullscreenMenuActive()
+        &&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed;
+    if(s.restartTrialPhase==1){
+        if(now-s.restartTrialArmedAt>120000)finishRestartTrial("FAIL: restart/readiness timeout");
+        else{
+            if(!levelPlayable&&!nativePause&&!s.restartTrialInterrupted){
+                s.restartTrialInterrupted=true;
+                log("[MISSION-RESTART] gameplay interrupted generation="+std::to_string(generation));
+            }
+            if(generation!=s.restartTrialGeneration&&restartReady){
+                const int mission=readCurrentNativeMission();
+                if(mission==s.restartTrialMission&&mission>=0){
+                    if(!s.restartTrialReadyAt)s.restartTrialReadyAt=now;
+                    if(now-s.restartTrialReadyAt>=500){
+                        s.restartTrialPhase=2;s.restartTrialStatus="Restart observed; testing real run countdown.";
+                        s.levelCountdownStartedMs=kharvox::levelRunCountdownStart(now);
+                        s.levelCountdownGeneration=generation;s.levelCountdownDeaths=deaths;
+                        s.levelCountdownMission=mission;s.levelCountdownLastCue=0;s.levelRunCues={};
+                        log("[MISSION-RESTART] same mission ready; generation="+std::to_string(generation)
+                            +" mission="+kharvox::levelRunMissionLabel(kharvox::kCampaignMissions[mission].key)
+                            +" live_ms="+std::to_string(live.time.elapsedMs)
+                            +" interrupted="+std::to_string(s.restartTrialInterrupted));
+                    }
+                }else{
+                    s.restartTrialReadyAt=0;
+                    if(mission>=0)finishRestartTrial("FAIL: returned to a different mission");
+                }
+            }else s.restartTrialReadyAt=0;
+        }
+    }else if(s.restartTrialPhase==2&&(!restartReady||generation!=s.levelCountdownGeneration||deaths!=s.levelCountdownDeaths)){
+        finishRestartTrial("FAIL: gameplay interrupted during diagnostic run");
+    }
     // A short transition/loading quad isn't proof of the title screen.
     // Only a sustained, normal front-menu presentation cancels an attempt.
     const bool returnedToMainMenu=kharvox::levelFrontMenuConfirmed(
@@ -3526,7 +3575,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
                 s.levelRecordKillBaseline=s.killStats.session;
                 s.observedSessionDeaths=deaths;
                 s.levelStartNoticeMs=now;
-                s.vrLiveSettings.statsHudEnabled=true;
+                if(s.restartTrialPhase!=2)s.vrLiveSettings.statsHudEnabled=true;
                 kharvox::queueLevelRunCue(s.levelRunCues,true,now);
                 s.levelResultNoticeStartedAtMs.store(0,std::memory_order_release);
                 log("[LEVEL-STATS] GO; level run started; mission="+kharvox::levelRunMissionLabel(progress.verifiedMapKey));
@@ -3562,7 +3611,18 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
     // Advance BEFORE disarming on the end-level results screen. The last
     // scripted/cinematic frame must count toward the ranked record.
     kharvox::levelProgressAdvance(progress,nativePause,now);
-    if(completedMenu&&!progress.endMenuWasVisible&&progress.armed){
+    if(s.restartTrialPhase==2){
+        if(progress.armed&&progress.time.elapsedMs>=1000){
+            const int mission=readCurrentNativeMission();
+            const bool correct=mission==s.restartTrialMission&&mission>=0
+                &&progress.verifiedMapKey==kharvox::kCampaignMissions[mission].key
+                &&s.levelRecordStartGeneration==generation;
+            log("[MISSION-RESTART] timer_ms="+std::to_string(progress.time.elapsedMs)
+                +" armed="+std::to_string(progress.armed)+" mission="+progress.verifiedMapKey);
+            finishRestartTrial(correct?"PASS: same mission run started and timer advanced":"FAIL: run identity mismatch");
+        }else if(!s.levelCountdownStartedMs&&!progress.armed)finishRestartTrial("FAIL: countdown did not arm a run");
+    }
+    if(completedMenu&&!progress.endMenuWasVisible&&progress.armed&&s.restartTrialPhase!=2){
         SYSTEMTIME local{};GetLocalTime(&local);
         const auto date=std::uint32_t(local.wYear)*10000u
             +std::uint32_t(local.wMonth)*100u+std::uint32_t(local.wDay);
@@ -9390,52 +9450,10 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
         sceneLaser={{laserOrigin.x,laserOrigin.y,laserOrigin.z},
             {rotation.x,rotation.y,rotation.z,rotation.w},true};
     }
-    // Grab Reach Laser shares the world-space tracking origin and AIM
-    // direction of the free-hand native grab. Reconstruct AIM origin from
-    // source-time physical GRIP and tracked AIM offset for stereo coherence.
-    // The visible laser ends exactly at the fixed 2 metre grab limit.
+    // Gameplay kick/grab has no visible beam. Keep the shared menu pointer.
     kharvox::hands::HandPose grabReachLaser{};
     float grabReachLaserMetres{};
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-    if(!menuAimRay.valid&&s.vrHandMenu.objectGrabLaserActive()
-        &&handGameplayActive&&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed
-        &&!controllerOnlyLocked.load(std::memory_order_acquire)
-        &&(!aerSourceMode||aerSourceQualified)){
-        const bool freeHandRight=s.vrHandMenu.activationInvestigator
-            ?!s.weaponHandLeft:s.weaponHandLeft;
-        const auto& sourceGrip=freeHandRight
-            ?integratedRightHandPose:integratedLeftHandPose;
-        const auto& liveGrip=freeHandRight
-            ?s.rightGripController:s.leftGripController;
-        const auto& liveAim=freeHandRight
-            ?s.rightController:s.leftController;
-        if(sourceGrip.valid&&liveGrip.valid&&liveAim.valid
-           &&liveGrip.positionTracked&&liveAim.positionTracked){
-            const XrQuaternionf sourceGripRotation{
-                sourceGrip.orientation[0],sourceGrip.orientation[1],
-                sourceGrip.orientation[2],sourceGrip.orientation[3]};
-            const auto sourceAim=normalizeQuaternion(multiply(
-                sourceGripRotation,multiply(
-                    conjugate(liveGrip.orientation),liveAim.orientation)));
-            const auto forward=normalizeVector(rotateVector(
-                sourceAim,{0.f,0.f,-1.f}));
-            const auto up=std::fabs(forward.y)>.9f
-                ?XrVector3f{1.f,0.f,0.f}:XrVector3f{0.f,1.f,0.f};
-            const auto directionRotation=quaternionFromForwardUp(forward,up);
-            const XrVector3f localAimOffset=rotateVector(conjugate(liveGrip.orientation),
-                subtractVector(liveAim.position,liveGrip.position));
-            const auto sourceOffset=rotateVector(sourceGripRotation,localAimOffset);
-            grabReachLaser=sourceGrip;
-            grabReachLaser.position[0]+=sourceOffset.x;
-            grabReachLaser.position[1]+=sourceOffset.y;
-            grabReachLaser.position[2]+=sourceOffset.z;
-            grabReachLaser.orientation[0]=directionRotation.x;
-            grabReachLaser.orientation[1]=directionRotation.y;
-            grabReachLaser.orientation[2]=directionRotation.z;
-            grabReachLaser.orientation[3]=directionRotation.w;
-            grabReachLaserMetres=kharvox::kObjectDiscoveryGrabReachM;
-        }
-    }
     if(menuAimRay.valid&&handGameplayActive){grabReachLaser=menuAimRay;grabReachLaserMetres=menuAimRayMetres;}
 #endif
     // Experimental object markers use a last-pass depth-independent overlay;

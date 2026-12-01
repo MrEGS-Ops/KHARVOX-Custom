@@ -1121,6 +1121,12 @@ void paintVrHandMenu() {
                 write(538,272,"Only the kick-only surface path remains.",white);
                 write(538,310,"Native research stays separate.",muted);
                 write(538,348,"Session only. Original profiles preserved.",muted);
+            }else if(opt==D::MissionRestartResearch){
+                fill(531,186,384,58,m.hovered==130?RGB(52,83,99):RGB(39,49,63));
+                write(548,204,s.restartTrialPhase?"STOP INVESTIGATOR":"START INVESTIGATOR",white);
+                wrap(538,272,370,100,s.restartTrialStatus,muted);
+                write(538,400,"Restart Mission using the native menu.",white);
+                write(538,442,"Run test will not save a PB.",muted);
             }else if(opt==D::KillCounterResearch||opt==D::BodyAnchorResearch){
                 const unsigned group=opt==D::KillCounterResearch?17u:18u;
                 const bool active=m.manualResearchGroup==group;
@@ -1140,7 +1146,7 @@ void paintVrHandMenu() {
                     write(538,552,"Live rings / heading map in gameplay.",muted);
                     write(538,580,"Temporary mode; original offsets retained.",muted);
                 }
-            }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch){
+            }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch&&opt!=D::MissionRestartResearch){
                 fill(531,186,384,58,m.hovered==130
                     ?RGB(52,83,99):RGB(39,49,63));
                 write(548,204,opt==D::WeaponStability
@@ -1201,7 +1207,7 @@ void paintVrHandMenu() {
             }else if(opt==D::StatsReset){
                 write(538,305,"Separate resets for all three Stats.",muted);
                 write(538,348,"Each requires a second confirmation.",muted);
-            }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch){
+            }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch&&opt!=D::MissionRestartResearch){
                 write(538,332,"Enabled tools only show in the matching",muted);
                 write(538,361,"calibration screen.",muted);
             }
@@ -1485,7 +1491,7 @@ void paintVrHandMenu() {
         const bool primary=!object&&!zone&&!crouch&&m.rightHand!=s.weaponHandLeft;
         const bool rightZone=m.liveCapture==kharvox::VrLiveCapture::HipRight||m.liveCapture==kharvox::VrLiveCapture::WheelRight;
         const bool hip=m.liveCapture==kharvox::VrLiveCapture::HipRight||m.liveCapture==kharvox::VrLiveCapture::HipLeft;
-        const std::string heading=object?"OBJECT GRIP / "+s.objectGripName:zone?std::string("GUNSLINGER / ")+(rightZone?"RIGHT ":"LEFT ")+(hip?"HOLSTER":"WHEEL"):crouch?"PHYSICAL CROUCH":std::string("WEAPON GRIP / ")+m.weapon()+" / "+(m.rightHand?"RIGHT ":"LEFT ")+(primary?"PRIMARY":"SUPPORT");
+        const std::string heading=object?"OBJECT GRIP / "+s.objectGripName:zone?std::string("HOLSTER CALIBRATOR / ")+(rightZone?"RIGHT ":"LEFT ")+(hip?"HOLSTER":"WHEEL"):crouch?"PHYSICAL CROUCH":std::string("WEAPON GRIP / ")+m.weapon()+" / "+(m.rightHand?"RIGHT ":"LEFT ")+(primary?"PRIMARY":"SUPPORT");
         wrap(guideX+14,top+8,guideW-28,38,heading,RGB(84,233,214));
         const std::string instruction=object?(s.supportGripPressed?"Grip held: walk and align hand to frozen object; release to lock":"Sticks fine-tune; offhand trigger = 5 cm; hold Grip to freeze")
             :zone?(m.gunslingerZoneMoving?"Move hand; release Grip to freeze":std::string("Hold ")+(rightZone?"RIGHT":"LEFT")+" Grip to move; release, then move out/in to test")
@@ -1498,7 +1504,7 @@ void paintVrHandMenu() {
             :"Move support hand into desired grip position";
         calibrationText(guideX+14,top+48,guideW-28,50,instruction);
         SelectObject(dc,regular);
-        calibrationText(guideX+14,top+104,guideW-28,50,object?"RT: SAVE   B: CANCEL / DROP   GRIP + OFFHAND TRIGGER: RESET":m.weaponCalibrationStage==3?(m.calibrationStartedLeft?"RT: CONTINUE   LT / B: FINISH":"LT: CONTINUE   RT / B: FINISH"):(zone?!rightZone:!crouch&&!m.rightHand)?"LT: SAVE / NEXT    B: CANCEL CURRENT STAGE":"RT: SAVE / NEXT    B: CANCEL CURRENT STAGE");
+        calibrationText(guideX+14,top+104,guideW-28,50,object?"RT: SAVE   B: CANCEL / DROP   GRIP + OFFHAND TRIGGER: RESET":m.weaponCalibrationStage==3?(m.calibrationStartedLeft?"RT: CONTINUE   LT / B: FINISH":"LT: CONTINUE   RT / B: FINISH"):(zone&&m.combinedHolster)?(rightZone?"RT: SAVE / NEXT   A: SKIP   B: FINISH":"LT: SAVE / NEXT   A: SKIP   B: FINISH"):(zone?!rightZone:!crouch&&!m.rightHand)?"LT: SAVE / NEXT    B: CANCEL CURRENT STAGE":"RT: SAVE / NEXT    B: CANCEL CURRENT STAGE");
     }
     // Render the same right-controller pointer on BOTH the main mods page
     // and weapon calibration page. Hit testing already supports both.

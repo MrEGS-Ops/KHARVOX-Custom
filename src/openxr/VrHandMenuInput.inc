@@ -517,7 +517,7 @@ int vrMenuRayTarget(float&pixelX,float&pixelY,XrTime displayTime,bool left=false
             }
             if(row<0||row>=static_cast<int>(list.size()))return -1;
             const int optionY=186;
-            const int optionCount=list[row].developer==kharvox::VrMenuDevOption::BodyAnchorResearch?5:list[row].developer==kharvox::VrMenuDevOption::KillCounterResearch?1:list[row].developer==kharvox::VrMenuDevOption::SpatialZoneLock?4:list[row].developer==kharvox::VrMenuDevOption::GuidedTesting?5:list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch?7:list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor?1:expInline?3:list[row].mod==kharvox::VrLiveMod::Gunslinger?3:5;
+            const int optionCount=list[row].developer==kharvox::VrMenuDevOption::BodyAnchorResearch?5:(list[row].developer==kharvox::VrMenuDevOption::KillCounterResearch||list[row].developer==kharvox::VrMenuDevOption::MissionRestartResearch)?1:list[row].developer==kharvox::VrMenuDevOption::SpatialZoneLock?4:list[row].developer==kharvox::VrMenuDevOption::GuidedTesting?5:list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch?7:list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor?1:expInline?3:list[row].mod==kharvox::VrLiveMod::Gunslinger?3:5;
             const bool grappleInline=list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor;
             const bool researchInline=list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch;
             const int optionStep=researchInline?52:grappleInline?60:expInline?91:68;
@@ -583,7 +583,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
         m.autoSelectingWeapon=false;
         m.pendingNativeSelection=0;
         m.liveCapture=kharvox::VrLiveCapture::None;
-        m.combinedCrouch=false;
+        m.combinedCrouch=false;m.combinedHolster=false;
         m.crouchAwaitRelease=false;
         m.previewValid=false;
         m.shortcut={};
@@ -609,7 +609,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
             m.radialPinned=false;
             m.radialDescription=-1;
             m.radialDescriptionFadeOut=0;
-            m.combinedCrouch=false;
+            m.combinedCrouch=false;m.combinedHolster=false;
             m.gunslingerZoneDraftValid=false;
             m.gunslingerZoneMoving=false;
             m.gunslingerZonePreviewCue={};
@@ -651,7 +651,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
             m.rotationEdit={};
             m.primaryGripPreviewHeld=false;
             m.liveCapture=kharvox::VrLiveCapture::None;
-            m.combinedCrouch=false;
+            m.combinedCrouch=false;m.combinedHolster=false;
             m.crouchAwaitRelease=false;
             m.autoSelectingWeapon=false;
             m.pendingNativeSelection=0;
@@ -789,8 +789,9 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
         const bool wasCalibrating=m.mode==kharvox::VrHandMenuMode::Calibrating;
         if(m.weaponCalibrationStage)finishVrWeaponSequence();
         m.liveCapture=kharvox::VrLiveCapture::None;
+        const bool finishedHolster=m.combinedHolster;
         const bool cancelledCombined=m.combinedCrouch;
-        m.combinedCrouch=false;
+        m.combinedCrouch=false;m.combinedHolster=false;
         m.gunslingerZoneDraftValid=false;
         m.gunslingerZoneMoving=false;
         m.autoSelectingWeapon=false;
@@ -805,7 +806,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
             // Gunslinger/Crouch capture returns to Mods; weapon grip capture
             // returns to the selected weapon. Neither cancellation saves.
             m.page=kharvox::VrMenuPage::Mods;
-            m.message=cancelledCombined?"Crouch calibration cancelled. Previous heights retained.":"Current draft discarded. Earlier confirmed stages retained.";
+            m.message=finishedHolster?"Holster calibration finished. Confirmed zones retained.":cancelledCombined?"Crouch calibration cancelled. Previous heights retained.":"Current draft discarded. Earlier confirmed stages retained.";
         }else if(m.page==kharvox::VrMenuPage::Records
             ||m.page==kharvox::VrMenuPage::DevRecords){
             const bool dev=m.page==kharvox::VrMenuPage::DevRecords;
@@ -860,7 +861,8 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                 ||m.liveCapture==kharvox::VrLiveCapture::CrouchLowered;
             if(crouch&&m.crouchAwaitRelease){
                 if(!rightTrigger&&!menuA)m.crouchAwaitRelease=false;
-            }else if((kharvox::vrLiveZoneSaveLeft(m.liveCapture)?leftTriggerEdge:triggerEdge)||(crouch&&aEdge))captureVrLivePosition();
+            }else if(m.combinedHolster&&aEdge)advanceCombinedHolster();
+            else if((kharvox::vrLiveZoneSaveLeft(m.liveCapture)?leftTriggerEdge:triggerEdge)||(crouch&&aEdge))captureVrLivePosition();
         }else if(m.weaponCalibrationStage&&([&]{
             vrMenuRayTarget(m.cursorX,m.cursorY,displayTime);
             const auto kind=KharvoxWeaponCurrentKind();
@@ -1254,6 +1256,24 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                     }
                     else{m.guidedCommand=static_cast<unsigned>(chosen-130);m.message="Guide command queued; resume gameplay.";}
                     log("[GUIDED-TEST] menu "+m.message);
+                }else if(kind==D::MissionRestartResearch&&chosen==130){
+                    if(s.restartTrialPhase){finishRestartTrial("Stopped by user");}
+                    else if(s.levelProgress.armed||s.levelCountdownStartedMs){s.restartTrialStatus="End the current run before testing.";}
+                    else{
+                        const int mission=readCurrentNativeMission();
+                        if(!KharvoxCameraGameplayActive()||mission<0||KharvoxHudEndOfLevelMenuActive()){
+                            s.restartTrialStatus="Open DEV inside an identified playable mission.";
+                        }else{
+                            s.restartTrialPhase=1;s.restartTrialGeneration=KharvoxCameraLevelTransitionGeneration();
+                            s.restartTrialMission=mission;s.restartTrialArmedAt=GetTickCount64();
+                            s.restartTrialReadyAt=0;s.restartTrialInterrupted=false;
+                            s.restartTrialStatus="Armed. Close DEV, then Restart Mission.";
+                            log("[MISSION-RESTART] armed mission="+std::string(kharvox::kCampaignMissions[mission].key)
+                                +" generation="+std::to_string(s.restartTrialGeneration)
+                                +" live_ms="+std::to_string(s.levelLiveStats.time.elapsedMs));
+                        }
+                    }
+                    m.message=s.restartTrialStatus;
                 }else if(kind==D::KillCounterResearch&&chosen==130){
                     if(m.allInvestigations)guidedStopAll();
                     if(m.manualResearchGroup==18)guidedRestoreAnchor();

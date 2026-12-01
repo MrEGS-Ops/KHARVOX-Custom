@@ -28,7 +28,6 @@ const RadialGroup radialGroups[]{
         {"Reset KILLTIME",RadialMod::Killtime,132,RadialControl::Reset}}},
     {"Gunslinger",{
         {"Holster Calibrator",RadialMod::Gunslinger,130},
-        {"Wheel Calibrator",RadialMod::Gunslinger,131},
         {"Reset zones",RadialMod::Gunslinger,132,RadialControl::Reset},
         {"Tutorial",RadialMod::Gunslinger,140,RadialControl::Toggle}}}
 };

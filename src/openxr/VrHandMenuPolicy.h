@@ -113,7 +113,7 @@ inline constexpr bool vrMenuGameplayTurnAllowed(VrHandMenuMode mode,VrMenuPage p
 }
 enum class VrMenuDevOption {
     None,Folder,WeaponStability,WeaponAlignment,HandFocus,
-    ControllerMonitor,Experimental,GrappleAnchor,StatsReset,LevelRecordsReset,NativeInteractionResearch,GuidedTesting,GaussTwoHandFire,SpatialZoneLock,KillCounterResearch,BodyAnchorResearch
+    ControllerMonitor,Experimental,GrappleAnchor,StatsReset,LevelRecordsReset,NativeInteractionResearch,GuidedTesting,GaussTwoHandFire,SpatialZoneLock,KillCounterResearch,BodyAnchorResearch,MissionRestartResearch
 };
 // Only show DEV graphics in their intended capture screens. This is a
 // display policy, not an input remap and never changes saved calibration.
@@ -559,7 +559,7 @@ struct VrHandMenuState {
     int radialResetRow{-1};
     int radialDescription{-1};
     unsigned long long radialDescriptionSince{},radialDescriptionFadeOut{};
-    bool combinedCrouch{},crouchAwaitRelease{};
+    bool combinedCrouch{},crouchAwaitRelease{},combinedHolster{};
     VrLiveSettings crouchDraft{};
     RadialDevUnlock radialDevUnlock{};
     bool consumeDevGripUntilRelease{};

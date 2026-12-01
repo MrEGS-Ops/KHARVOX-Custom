@@ -16,6 +16,7 @@ std::vector<VrLiveMenuEntry> activeVrMenuEntries(){
         using D=kharvox::VrMenuDevOption;
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
         rows.push_back({"Investigation Assistant",VrLiveMod::Other,s.vrHandMenu.allInvestigations,D::GuidedTesting});
+        rows.push_back({"Mission Restart",VrLiveMod::Other,s.restartTrialPhase!=0,D::MissionRestartResearch});
         rows.push_back({"Kill Counter",VrLiveMod::Other,s.vrHandMenu.manualResearchGroup==17,D::KillCounterResearch});
         rows.push_back({"Body / Weapon Anchor Tests",VrLiveMod::Other,s.vrHandMenu.manualResearchGroup==18,D::BodyAnchorResearch});
 #endif
@@ -174,7 +175,8 @@ VrLiveModOverview vrDevOptionOverview(kharvox::VrMenuDevOption option){
             "Activation uses weapon hand; pauses grab.",
             "Held movement auto-enables kick-only grab.",
             "Read-only comparison tests."}}};
-        case D::GrappleAnchor:return {{{"Kick a movable prop, then hold Grip.","Fixed 2 metre reach; no automatic melee.","Discovery and laser enable automatically.","Surface contact remains estimated.","Other grab variants retired from DEV.","Native research remains separate."}}};
+        case D::GrappleAnchor:return {{{"Kick a movable prop, then hold Grip.","Fixed 2 metre reach; no automatic melee.","Discovery rings; no visible grab beam.","Surface contact remains estimated.","Other grab variants retired from DEV.","Native research remains separate."}}};
+        case D::MissionRestartResearch:return {{{"Arm in a playable mission with no active run.","Close DEV and use native Restart Mission.","Same-mission transition and readiness logged.","Real countdown and timer tested automatically.","Diagnostic run discarded; PBs untouched.","Check outcome here or in session log."}}};
         case D::KillCounterResearch:return {{{"Read-only native kill-stat candidates.","Weapon, glory, chainsaw, barrel and multi-kills.","Check attribution, despawn and reload.","Candidate totals logged; not a production HUD.","NEXT records an observation, not a pass.","Close DEV to begin."}}};
         case D::BodyAnchorResearch:return {{{"Live zone rings and heading diagram.","Guided movement or free-play stress test.","Compare A original / B rigid / C adaptive.","Torso is estimated, not physically tracked.","Temporary modes; original offsets retained.","Close DEV to begin."}}};
         case D::Experimental:return {{{
@@ -443,6 +445,21 @@ void openVrCombinedCrouch(){
     m.crouchDraft.crouchLoweredSaved=false;
     openVrLiveCapture(kharvox::VrLiveCapture::CrouchStanding);
 }
+// The four stages save independently. Skip never writes a draft.
+void advanceCombinedHolster(){
+    using C=kharvox::VrLiveCapture;
+    auto& m=s.vrHandMenu;
+    switch(m.liveCapture){
+        case C::HipLeft:openVrLiveCapture(C::HipRight);return;
+        case C::HipRight:openVrLiveCapture(C::WheelLeft);return;
+        case C::WheelLeft:openVrLiveCapture(C::WheelRight);return;
+        default:break;
+    }
+    m.combinedHolster=false;m.liveCapture=C::None;
+    m.gunslingerZoneDraftValid=false;m.gunslingerZoneMoving=false;
+    m.mode=kharvox::VrHandMenuMode::Menu;
+    m.message="Holster calibration finished. Confirmed zones retained.";
+}
 void captureVrLivePosition(){
     using kharvox::VrLiveCapture;
     auto& m=s.vrHandMenu;
@@ -490,6 +507,7 @@ void captureVrLivePosition(){
         }
         const bool right=capture==VrLiveCapture::HipRight||capture==VrLiveCapture::WheelRight;
         kharvox::queueCalibrationSaveCue(s.configSaveCues,right,true,GetTickCount64());
+        if(m.combinedHolster){advanceCombinedHolster();return;}
         if(capture==VrLiveCapture::HipLeft||capture==VrLiveCapture::WheelLeft){
             openVrLiveCapture(capture==VrLiveCapture::HipLeft?VrLiveCapture::HipRight:VrLiveCapture::WheelRight);return;
         }
@@ -504,6 +522,7 @@ void captureVrLivePosition(){
     if(!saveVrLiveSettings(true,!kharvox::vrLiveZoneSaveLeft(capture))){
         s.vrLiveSettings=before;return;
     }
+    if(m.combinedHolster){advanceCombinedHolster();return;}
     if(capture==VrLiveCapture::HipLeft||capture==VrLiveCapture::WheelLeft){
         openVrLiveCapture(capture==VrLiveCapture::HipLeft?VrLiveCapture::HipRight:VrLiveCapture::WheelRight);
         return;
@@ -518,6 +537,7 @@ void captureVrLivePosition(){
 bool handleVrLevelRecordTrack(int /*missionIndex*/){
     auto& menu=s.vrHandMenu;
     const auto now=GetTickCount64();
+    if(s.restartTrialPhase){menu.message="Mission restart investigator active; stop it in DEV first.";return false;}
     // While ANY mission is being recorded the action becomes END RUN.
     // We never silently replace an unfinished run by choosing another row.
     if(s.levelCountdownStartedMs){s.levelCountdownStartedMs=0;s.levelRunCues={};menu.message="Run cancelled.";return true;}
@@ -764,8 +784,8 @@ bool handleVrLiveMenuAction(int action){
             }
             break;
         case VrLiveMod::Gunslinger:
-            if(option==0)openVrLiveCapture(VrLiveCapture::HipLeft);
-            else if(option==1)openVrLiveCapture(VrLiveCapture::WheelLeft);
+            if(option==0){m.combinedHolster=true;openVrLiveCapture(VrLiveCapture::HipLeft);}
+            else if(option==1){m.combinedHolster=true;openVrLiveCapture(VrLiveCapture::WheelLeft);}
             else if(option==2){
                 if(m.spatialZoneLock){
                     m.spatialOffsets.hipShift=s.vrLiveSettings.hipShift;
