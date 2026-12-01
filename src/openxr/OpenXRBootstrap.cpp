@@ -339,6 +339,7 @@ struct State {
     std::array<kharvox::ControllerClickState,2> wheelClicks{};
     std::array<kharvox::ControllerZoneCue,2> handZoneCues{}; // 0 left; 1 right
     std::array<kharvox::ControllerZoneCue,2> configSaveCues{}; // independent of preview/zone cues
+    std::array<kharvox::ControllerZoneCue,2> levelRunCues{}; // synchronized race-start cues
     kharvox::MenuHoverCueState menuHoverCueState{};
     kharvox::ControllerZoneCue menuHoverCue{}; // right-hand pointer only
     std::array<bool,2> headZoneEntered{},hipZoneEntered{};
@@ -1347,7 +1348,7 @@ void updateXInputHaptics(){
     const bool testPreview=now<s.hapticLabPreviewUntil
         &&s.running&&(focused||s.sessionState==XR_SESSION_STATE_VISIBLE);
     if(!focused&&!testPreview){
-        s.configSaveCues={};
+        s.configSaveCues={};s.levelRunCues={};
         s.menuHoverCueState={};s.menuHoverCue={};
         s.wheelClicks={};
         s.motionWheelState={};
@@ -1440,7 +1441,10 @@ void updateXInputHaptics(){
         const bool saving=focused&&!previewHand&&!x6RightRumble
             &&now>=saveCue.startedMilliseconds&&now<saveCue.untilMilliseconds;
         if(saving)desired=kharvox::mixControllerZoneCue({},saveCue,now);
-        const bool hovering=focused&&hand==1&&!saving&&!previewHand&&!x6RightRumble
+        const auto& runCue=s.levelRunCues[hand];
+        const bool runCueActive=focused&&!previewHand&&kharvox::controllerZoneCuePulseActive(runCue,now);
+        if(runCueActive)desired=kharvox::mixControllerZoneCue({},runCue,now);
+        const bool hovering=focused&&hand==1&&!runCueActive&&!saving&&!previewHand&&!x6RightRumble
             &&!desired.active&&kharvox::controllerZoneCuePulseActive(s.menuHoverCue,now);
         if(hovering)desired=kharvox::mixControllerZoneCue({},s.menuHoverCue,now);
         const bool usingDamage=!saving&&!x6RightRumble&&!previewHand&&focused
@@ -1466,7 +1470,9 @@ void updateXInputHaptics(){
             nativeDesired[hand],s.wheelClicks[hand],now);
         const auto baseDuration=kharvox::controllerZoneCueDurationMilliseconds(
             clickDesired,s.handZoneCues[hand],now,clickDuration);
-        const auto durationMilliseconds=saving
+        const auto durationMilliseconds=runCueActive
+            ?kharvox::controllerZoneCueDurationMilliseconds({},runCue,now,100)
+            :saving
             ?kharvox::controllerZoneCueDurationMilliseconds({},saveCue,now,100)
             :hovering?kharvox::controllerZoneCueDurationMilliseconds({},s.menuHoverCue,now,100)
             :x6RightRumble
@@ -1504,6 +1510,9 @@ void updateXInputHaptics(){
             }
             kharvox::noteXInputHapticApplySucceeded(
                 outputState,desired,now,durationMilliseconds);
+            // A race cue is one uninterrupted runtime pulse, not a series
+            // of 75ms refreshes. Resume normal mixing after it expires.
+            if(runCueActive)outputState.refreshAtMilliseconds=runCue.untilMilliseconds;
             if(x6RightRumble&&!s.firstX6RightRumbleAppliedLogged){
                 s.firstX6RightRumbleAppliedLogged=true;
                 log("[CHAINSAW-REV-HAPTIC] RIGHT OpenXR apply accepted; "
@@ -3491,7 +3500,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
     const bool returnedToMainMenu=kharvox::levelFrontMenuConfirmed(
         frontMenuContext,now,s.levelFrontMenuCandidateSinceMs);
     if(returnedToMainMenu&&(progress.armed||live.started||s.levelCountdownStartedMs)){
-        s.levelCountdownStartedMs=0;
+        s.levelCountdownStartedMs=0;s.levelRunCues={};
         if(progress.armed)
             log("[LEVEL-STATS] unfinished ranked attempt cancelled at main menu; no record saved");
         if(live.started)
@@ -3507,7 +3516,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
             &&!KharvoxHudDeathMenuActive()&&!KharvoxHudFullscreenMenuActive()
             &&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed
             &&generation==s.levelCountdownGeneration&&deaths==s.levelCountdownDeaths;
-        if(!valid){s.levelCountdownStartedMs=0;s.levelCountdownLastCue=0;log("[LEVEL-STATS] run countdown cancelled");}
+        if(!valid){s.levelCountdownStartedMs=0;s.levelCountdownLastCue=0;s.levelRunCues={};log("[LEVEL-STATS] run countdown cancelled");}
         else if(now>=s.levelCountdownStartedMs&&now-s.levelCountdownStartedMs>=kharvox::levelRunCountdownMs){
             s.levelCountdownStartedMs=0;s.levelCountdownLastCue=0;
             const int detected=readCurrentNativeMission();
@@ -3518,8 +3527,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
                 s.observedSessionDeaths=deaths;
                 s.levelStartNoticeMs=now;
                 s.vrLiveSettings.statsHudEnabled=true;
-                // GO is one strong pulse, not the double-pulse calibration cue.
-                kharvox::queueControllerZoneCue(s.configSaveCues[1],now,85,.85f,175.f);
+                kharvox::queueLevelRunCue(s.levelRunCues,true,now);
                 s.levelResultNoticeStartedAtMs.store(0,std::memory_order_release);
                 log("[LEVEL-STATS] GO; level run started");
             }
@@ -3527,7 +3535,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
             const int digit=kharvox::levelRunCountdownNumber(s.levelCountdownStartedMs,now);
             if(digit>0&&digit!=s.levelCountdownLastCue){
                 s.levelCountdownLastCue=digit;
-                kharvox::queueMenuSaveCue(s.configSaveCues,true,true,now);
+                kharvox::queueLevelRunCue(s.levelRunCues,false,now);
             }
         }
     }

@@ -296,6 +296,16 @@ int main() {
     queueMenuSaveCue(saveCues,false,true,6400);
     if(!mixControllerZoneCue(zero,saveCues[0],6400).active
         ||mixControllerZoneCue(zero,saveCues[1],6400).active)return 65;
+    // Both hands receive exactly one tick or one uninterrupted GO cue.
+    std::array<ControllerZoneCue,2> runCues{};
+    queueLevelRunCue(runCues,false,10000);
+    for(const auto& cue:runCues){
+        if(!near(mixControllerZoneCue(zero,cue,10000).amplitude,.35f)||controllerZoneCueDurationMilliseconds(zero,cue,10000,100)!=35||mixControllerZoneCue(zero,cue,10035).active)return 72;
+    }
+    queueLevelRunCue(runCues,true,11000);
+    for(const auto& cue:runCues){
+        if(!near(mixControllerZoneCue(zero,cue,11000).amplitude,1.f)||controllerZoneCueDurationMilliseconds(zero,cue,11000,100)!=350||!mixControllerZoneCue(zero,cue,11349).active||mixControllerZoneCue(zero,cue,11350).active)return 73;
+    }
     MenuHoverCueState hover{};
     ControllerZoneCue hoverCue{};
     if(menuHoverCueEntered(hover,0,-1,7000)

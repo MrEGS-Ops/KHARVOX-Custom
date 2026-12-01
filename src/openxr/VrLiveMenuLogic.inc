@@ -520,7 +520,7 @@ bool handleVrLevelRecordTrack(int /*missionIndex*/){
     const auto now=GetTickCount64();
     // While ANY mission is being recorded the action becomes END RUN.
     // We never silently replace an unfinished run by choosing another row.
-    if(s.levelCountdownStartedMs){s.levelCountdownStartedMs=0;menu.message="Run cancelled.";return true;}
+    if(s.levelCountdownStartedMs){s.levelCountdownStartedMs=0;s.levelRunCues={};menu.message="Run cancelled.";return true;}
     if(s.levelProgress.armed&&!s.levelProgress.completed){
         if(!kharvox::vrConfirmLevelStop(menu,now)){
             menu.message="Press END RUN again within 6 seconds to discard "
@@ -548,7 +548,8 @@ bool handleVrLevelRecordTrack(int /*missionIndex*/){
             "Press START RUN again within 6 seconds to confirm.";
         return true; // First press only arms confirmation; time is unchanged.
     }
-    s.levelCountdownStartedMs=now;
+    s.levelCountdownStartedMs=kharvox::levelRunCountdownStart(now);
+    s.levelRunCues={};
     s.levelCountdownLastCue=0;
     s.levelCountdownGeneration=KharvoxCameraLevelTransitionGeneration();
     s.levelCountdownDeaths=KharvoxHudCampaignSessionDeaths();
@@ -564,7 +565,7 @@ bool handleVrLevelRecordTrack(int /*missionIndex*/){
     menu.hovered=-1;
     menu.cursorX=menu.cursorY=-1.f;
     menu.message.clear();
-    log("[LEVEL-STATS] confirmed level run; starting 3-second countdown");
+    log("[LEVEL-STATS] confirmed level run; 500ms settle then 3-second countdown");
     return true;
 }
 // Record resets are separate from Stats RESET ALL. Neither reset

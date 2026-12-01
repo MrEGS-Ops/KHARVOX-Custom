@@ -269,6 +269,11 @@ inline void queueControllerZoneCue(ControllerZoneCue& cue,
     cue.pulseLengthMilliseconds=durationMilliseconds;
     cue.pulsePeriodMilliseconds=durationMilliseconds;
 }
+// Race start: simultaneous short ticks, followed by one long full-strength
+// pulse on BOTH hands. Separate from menu/calibration/holster cues.
+inline void queueLevelRunCue(std::array<ControllerZoneCue,2>& cues,bool go,std::uint64_t now){
+    for(auto& cue:cues)queueControllerZoneCue(cue,now,go?350u:35u,go?1.f:.35f,go?110.f:175.f);
+}
 // Physical zone entry and confirmation share exactly the same pulse.
 inline constexpr std::uint32_t physicalZonePulseMs=85;
 inline constexpr std::uint32_t physicalConfirmationGapMs=50;

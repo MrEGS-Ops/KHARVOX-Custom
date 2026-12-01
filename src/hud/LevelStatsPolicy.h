@@ -187,6 +187,10 @@ inline bool levelRecordsAddRun(LevelRecords& records,const std::string& key,
     return retained;
 }
 // The pending countdown is separate from a live/ranked attempt.
+inline constexpr std::uint64_t levelRunMenuSettleMs=500;
+inline constexpr std::uint64_t levelRunCountdownStart(std::uint64_t menuClosedAt) noexcept {
+    return menuClosedAt+levelRunMenuSettleMs;
+}
 inline constexpr std::uint64_t levelRunCountdownMs=3000;
 inline constexpr int levelRunCountdownNumber(std::uint64_t start,std::uint64_t now) noexcept {
     if(!start||now<start||now-start>=levelRunCountdownMs)return 0;

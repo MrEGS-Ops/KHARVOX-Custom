@@ -12,6 +12,9 @@
 #include <cstdint>
 
 int main(){
+    static_assert(kharvox::levelRunCountdownStart(1000)==1500);
+    static_assert(kharvox::levelRunCountdownNumber(kharvox::levelRunCountdownStart(1000),1499)==0);
+    static_assert(kharvox::levelRunCountdownNumber(kharvox::levelRunCountdownStart(1000),1500)==3);
     static_assert(kharvox::levelRunCountdownNumber(1000,1000)==3);
     static_assert(kharvox::levelRunCountdownNumber(1000,2000)==2);
     static_assert(kharvox::levelRunCountdownNumber(1000,3000)==1);
