@@ -1,0 +1,7 @@
+# Investigation Assistant — ongoing research contract
+
+DEV > Investigation Assistant > Start All Investigations. Close DEV once. The registry in GuidedTesting.inc enumerates outstanding modules, one at a time. The queue survives level transitions within the same process; evidence stays in the normal session log. Stop restores temporary anchor settings and disables diagnostic collectors. Restarting the game starts a fresh assistant session.
+
+Future research: implement a GuidedPlan, evidence predicate and start/stop routing, add an outstanding registry entry, provide plain action instructions and prerequisites, and include it in the assistant's progression tests. Existing legacy IDs 5–18 and 32-bit queue are finite; extend the routing/ID bounds and mask representation before adding a new ID outside this range. Do not mark research resolved simply because a capture occurred. Retire the registry entry only after reviewing actual evidence. Keep manual confirmation for negative controls, subjective results and ambiguous events. Never automatically enable obsolete or resolved collectors. Do not persist experimental gameplay settings.
+
+Currently registered: mesh, collision, activation, held movement, player movement, ledges, held-movement comparison, remaining kill checks, and body anchor. The last two still require some explicit confirmation. Separate dormant legacy diagnostics are not registered without verified outstanding scope.

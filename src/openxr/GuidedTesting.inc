@@ -38,6 +38,20 @@ struct GuidedRun {
     std::array<bool,2> anchorGripPrevious{};
 };
 GuidedRun guidedRun{};
+// Central outstanding-research registry. Add future guided modules here;
+// retire a module only after its evidence has been reviewed. IDs match
+// guidedPlan and the native research routing contract.
+struct GuidedResearchEntry {unsigned id;bool outstanding;};
+constexpr GuidedResearchEntry guidedResearchRegistry[]={
+    {5,true},{6,true},{7,true},{8,true},{9,true},{10,true},
+    {14,true},{17,true},{18,true}
+};
+constexpr unsigned guidedOutstandingMask(){
+    unsigned mask=0;for(const auto& entry:guidedResearchRegistry)
+        if(entry.outstanding)mask|=1u<<entry.id;
+    return mask;
+}
+constexpr unsigned allInvestigationMask=guidedOutstandingMask();
 constexpr int guideX=94,guideY=12,guideW=772,guideH=228;
 constexpr int guideButtonY=182,guideButtonH=38,guideButtonStep=250,guideButtonW=244;
 int guidedHover=-1;
@@ -51,7 +65,7 @@ bool guidedCalibrationVisible(){
 }
 bool guidedOverlayVisible(){
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-    return (s.vrHandMenu.guidedTestingEnabled||s.vrHandMenu.researchQueueRunning)&&guidedRun.id<19
+    return (s.vrHandMenu.allInvestigations||s.vrHandMenu.guidedTestingEnabled||s.vrHandMenu.researchQueueRunning)&&guidedRun.id<19
         &&(!guidedRun.completeAt||GetTickCount64()-guidedRun.completeAt<4000);
 #else
     return false;
@@ -77,13 +91,30 @@ void guidedSetAnchorMode(){
     s.headZoneEntered={};s.hipZoneEntered={};kharvox::resetQuickHipGestures(s.quickHolsters);s.handZoneCues={};
     log("[GUIDED-TEST] [BODY-MODE] "+std::to_string(m.anchorResearchMode));
 }
+// Restore pre-test spatial settings and turn off all transient collectors.
+void guidedStopAll(){
+    auto& m=s.vrHandMenu;
+    guidedRestoreAnchor();
+    m.allInvestigations=false;m.manualResearchGroup=0;m.anchorFreePlay=false;
+    m.nativeResearchMask=0;m.nativeResearchTestMask=0;
+    m.activeResearchMask=0;m.activeResearchTestMask=0;
+    m.researchQueueRunning=false;m.activationInvestigator=false;m.releaseInvestigator=false;
+    m.guidedTestingEnabled=false;m.guidedCommand=0;guidedRun={};
+}
+void guidedStartAll(){
+    guidedStopAll();
+    auto& m=s.vrHandMenu;
+    m.allInvestigations=true;m.guidedTestingEnabled=true;
+    log("[GUIDED-TEST] MASTER START outstanding investigations");
+}
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
 unsigned guidedEnabledMask(){
     const auto& m=s.vrHandMenu;
+    if(m.allInvestigations)return allInvestigationMask;
     if(m.manualResearchGroup==17||m.manualResearchGroup==18)return 1u<<m.manualResearchGroup;
     unsigned mask=(m.nativeResearchMask<<5)|((m.nativeResearchTestMask&8u)<<11);
     if(mask)return mask;
-    if(!m.activationInvestigator){
+    if(m.guidedTestingEnabled&&!m.activationInvestigator){
         if(m.dynamicSurfaceOffset)mask|=1u<<4;
         else if(m.objectDiscovery.enabled)mask|=1u;
     }
@@ -109,7 +140,10 @@ void guidedAdvance(bool captured,const KharvoxGuidedEvidence& e,unsigned long lo
         if(!g.capturedSteps)++g.skippedGroups;else if(g.skippedSteps)++g.partialGroups;else ++g.completedGroups;
         log("[GUIDED-TEST] end group="+std::to_string(g.id)+" captured_steps="+std::to_string(g.capturedSteps)
             +" skipped_steps="+std::to_string(g.skippedSteps)+" diagnostic_only=1");
-        if(g.id>=5&&g.id<17&&!(g.queued&~g.finished)){
+        if(s.vrHandMenu.allInvestigations&&!(allInvestigationMask&~g.finished)){
+            g.previous="All tests finished: "+std::to_string(g.completedGroups)+" captured / "+std::to_string(g.partialGroups)+" partial / "+std::to_string(g.skippedGroups)+" no data";
+            log("[GUIDED-TEST] MASTER COMPLETE "+g.previous+"; diagnostic evidence only");
+        }else if(g.id>=5&&g.id<17&&!(g.queued&~g.finished)){
             g.previous="Queue complete: "+std::to_string(g.completedGroups)+" captured / "+std::to_string(g.partialGroups)+" partial / "+std::to_string(g.skippedGroups)+" no data";
             log("[GUIDED-TEST] "+g.previous);
         }
@@ -118,11 +152,11 @@ void guidedAdvance(bool captured,const KharvoxGuidedEvidence& e,unsigned long lo
 void guidedApplyResearchSelection(bool gameplay){
     auto& m=s.vrHandMenu;const auto& g=guidedRun;
     m.activeResearchMask=0;m.activeResearchTestMask=0;
-    m.researchQueueRunning=gameplay&&((g.queued&~g.finished&0x1ffe0u)!=0||(g.id>=5&&g.id<17));
+    m.researchQueueRunning=gameplay&&(m.allInvestigations?(g.id>=5&&g.id<17&&!g.completeAt):((g.queued&~g.finished&0x1ffe0u)!=0||(g.id>=5&&g.id<17)));
     if(gameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&!g.completeAt&&g.id>=5&&g.id<17){
         const unsigned bit=1u<<((g.id-5)%6);
-        if(g.id<11)m.activeResearchMask=m.nativeResearchMask&bit;
-        else m.activeResearchTestMask=m.nativeResearchTestMask&bit;
+        if(g.id<11)m.activeResearchMask=m.allInvestigations?bit:(m.nativeResearchMask&bit);
+        else m.activeResearchTestMask=m.allInvestigations?bit:(m.nativeResearchTestMask&bit);
     }
     m.activationInvestigator=((m.activeResearchMask|m.activeResearchTestMask)&4u)!=0;
     m.releaseInvestigator=false; // natural release confirmed; bit 8 now collects anchor movement
@@ -307,8 +341,15 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
     auto& g=guidedRun;auto& m=s.vrHandMenu;
     const auto now=GetTickCount64();
     const auto evidence=KharvoxCameraGuidedEvidence();
-    if(g.generation!=generation){if(g.id>=17&&g.id<19&&m.manualResearchGroup==g.id){log("[GUIDED-TEST] manual generation changed; preserve step");g.generation=generation;g.generationChanged=true;g.lastSample=0;g.sampleAt=0;}else{g={};g.generation=generation;}}
-    if(!m.guidedTestingEnabled&&!m.manualResearchGroup&&!(m.nativeResearchMask|m.nativeResearchTestMask)){g={};g.generation=generation;m.guidedCommand=0;return;}
+    if(g.generation!=generation){
+        if(m.allInvestigations){
+            g.generation=generation;
+            if(g.id==17){g.generationChanged=true;g.lastSample=0;g.sampleAt=0;}
+            else if(g.id<19&&!g.completeAt){guidedBeginStep(evidence,now);g.previous="Level changed; repeat current step";}
+            log("[GUIDED-TEST] master generation changed; queue progress retained");
+        }else if(g.id>=17&&g.id<19&&m.manualResearchGroup==g.id){log("[GUIDED-TEST] manual generation changed; preserve step");g.generation=generation;g.generationChanged=true;g.lastSample=0;g.sampleAt=0;}else{g={};g.generation=generation;}
+    }
+    if(!m.allInvestigations&&!m.guidedTestingEnabled&&!m.manualResearchGroup&&!(m.nativeResearchMask|m.nativeResearchTestMask)){g={};g.generation=generation;m.guidedCommand=0;return;}
     const unsigned mask=guidedEnabledMask();
     const unsigned added=mask&~g.activeMask;
     if((mask&~31u)&&!(g.activeMask&~31u)){g.completedGroups=g.partialGroups=g.skippedGroups=0;}
@@ -319,6 +360,7 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
     g.lastTick=now;
     if(!playable){g.sampleAt=0;g.angleHoldAt=0;g.angleInside=false;return;}
     if(g.id>=19||(g.completeAt&&now-g.completeAt>=4000)){
+        if(m.allInvestigations&&g.completeAt&&!(allInvestigationMask&~g.finished)){guidedStopAll();return;}
         g.id=99;g.completeAt=0;
         unsigned pending=g.queued&~g.finished;
         if(pending){
@@ -326,6 +368,10 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
             const unsigned research=pending&~31u;if(research)pending=research;
             while(next<19&&!(pending&(1u<<next)))++next;
             g.id=next;g.queued&=~(1u<<next);g.step=0;g.capturedSteps=0;g.skippedSteps=0;g.previous.clear();
+            if(m.allInvestigations){
+                m.manualResearchGroup=next>=17?next:0;
+                if(next==18){m.anchorFreePlay=false;guidedSetAnchorMode();}
+            }
             guidedBeginStep(evidence,now);
             log("[GUIDED-TEST] begin group="+std::to_string(next)+" mode="+(next>=17?"manual_observation":next>=11?"test":next>=5?"collect":"regression"));
         }
@@ -334,6 +380,7 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
     if(g.id>=19)return;
     const auto plan=guidedPlan(g.id);
     if(g.completeAt)return;
+    if(command==1){guidedBeginStep(evidence,now);g.previous="Retry: repeat current action";return;}
     const auto event=plan.steps[g.step].event;
     if(g.id==5){
         const char* meshStates[]{"Waiting for Grip", "Grip received; searching", "No nearby ray candidate", "Executable signature mismatch", "Model or surface list unavailable", "Model found; layout not validated", "Candidate mesh decoded"};
@@ -377,6 +424,7 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
     if(command==5){
         log("[GUIDED-TEST] user_end group="+std::to_string(g.id)+" step="+std::to_string(g.step+1)
             +" current_data="+std::to_string(g.observed)+" data_retained=1");
+        if(m.allInvestigations){guidedStopAll();return;}
         if(g.id>=17){if(g.id==18)guidedRestoreAnchor();m.manualResearchGroup=0;g.finished|=g.activeMask;g.queued=0;g.id=99;g.completeAt=0;return;}
         m.nativeResearchMask=0;m.nativeResearchTestMask=0;
         m.activeResearchMask=0;m.activeResearchTestMask=0;m.researchQueueRunning=false;
@@ -388,6 +436,9 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
     }
     if(g.id==18&&m.anchorFreePlay&&command==2){guidedAdvance(g.observed,evidence,now);return;}
     const bool controlManual=(g.id==17&&g.step<=1&&g.baselineReady&&g.sampleValid)||(g.id==18&&g.step==7&&g.baselineReady);
+    if(m.allInvestigations&&g.observed&&command==0&&g.id<17){
+        guidedAdvance(true,evidence,now);kharvox::queuePhysicalDoublePulse(s.configSaveCues[1],now);return;
+    }
     if(g.id==18&&!m.anchorFreePlay&&g.step<=6&&g.observed&&command==0){guidedAdvance(true,evidence,now);return;}
     if(g.id>=17&&command==3&&!g.observed&&!controlManual){log("[GUIDED-TEST] no action evidence; record refused");return;}
     if(controlManual&&command==3)log("[GUIDED-TEST] control action manually confirmed; candidate change="+std::to_string(g.killChanged));

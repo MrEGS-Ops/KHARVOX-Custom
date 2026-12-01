@@ -1073,15 +1073,15 @@ void paintVrHandMenu() {
                 write(538,542,"Place zones in normal Gunslinger menu.",muted);
                 write(538,576,"OFF restores original saved positions.",muted);
             }else if(opt==D::GuidedTesting){
-                const char* labels[]{m.guidedTestingEnabled?"GUIDE HUD: ON":"GUIDE HUD: OFF","RETRY CURRENT STEP","SKIP CURRENT STEP","VISUAL CHECK: OK","VISUAL CHECK: FAIL"};
+                const char* labels[]{m.allInvestigations?"STOP ALL INVESTIGATIONS":"START ALL INVESTIGATIONS","RETRY CURRENT STEP","SKIP CURRENT STEP","CONFIRM / NEXT","SKIP / NO DATA"};
                 for(int i=0;i<5;++i){
                     const int top=186+i*68;
                     const bool selected=m.hovered==130+i||(m.navigation.usingStick&&m.navigation.actionIndex==i);
                     fill(531,top,384,58,selected?RGB(52,83,99):RGB(39,49,63));
                     write(548,top+12,labels[i],white);
                 }
-                write(538,550,"Commands apply after closing DEV.",muted);
-                write(538,577,"NEXT / SKIP preserve recorded evidence.",muted);
+                write(538,550,"One queue. All outstanding research.",muted);
+                write(538,577,"Close DEV; follow the in-game guide.",muted);
             }else if(opt==D::NativeInteractionResearch){
                 const unsigned ready=KharvoxCameraNativeResearchReady();
                 const char* labels[]{"MESH / SURFACE RAY","COLLISION / STATIC WORLD","ACTIVATION / CALLBACK","HELD OBJECT / MOVEMENT","PLAYER MOVEMENT","NATIVE LEDGE CHECKS"};
@@ -1370,13 +1370,13 @@ void paintVrHandMenu() {
         fill(guideX,guideY,4,guideH,RGB(55,209,214));
         SelectObject(dc,smallFont);
         const std::string phase=g.id>=17?"OBSERVE":g.id>=11?"TEST":g.id>=5?"COLLECT":"REGRESSION";
-        unsigned total=0,done=0;for(unsigned bit=5;bit<17;++bit){if(g.activeMask&(1u<<bit))++total;if(g.finished&(1u<<bit))++done;}
-        const std::string queue=g.id>=5&&g.id<17?"  ["+std::to_string(std::min(total,done+(g.completeAt?0u:1u)))+"/"+std::to_string(total)+"]":"";
+        unsigned total=0,done=0;for(unsigned bit=5;bit<19;++bit){if(g.activeMask&(1u<<bit))++total;if(g.finished&(1u<<bit))++done;}
+        const std::string queue=(m.allInvestigations||(g.id>=5&&g.id<17))?"  ["+std::to_string(std::min(total,done+(g.completeAt?0u:1u)))+"/"+std::to_string(total)+"]":"";
         wrap(guideX+14,guideY+5,guideW-28,38,std::string(plan.title)+" / "+phase+queue+"  "+std::to_string(std::min(g.step+1,plan.count))+"/"+std::to_string(plan.count),RGB(84,233,214));
         const std::string& previous=g.previous;
         if(!previous.empty())wrap(guideX+14,guideY+46,guideW-28,46,previous,
             g.id>=17?(g.observed?RGB(128,255,177):g.baselineReady?RGB(84,233,214):RGB(255,204,128)):previous.find("SKIP")==0?RGB(255,204,128):RGB(128,255,177));
-        const std::string next=g.completeAt?"Module finished; see log for evidence":plan.steps[g.step].text;
+        const std::string next=g.completeAt?(m.allInvestigations&&!(allInvestigationMask&~g.finished)?"Assistant complete. Send the session log.":"Module finished; next module follows automatically."):plan.steps[g.step].text;
         wrap(guideX+14,guideY+96,guideW-28,(g.id==17||g.id==18)?48:72,next,g.completeAt?RGB(128,255,177):white);
         if((g.id==17||g.id==18)&&!g.detail.empty())write(guideX+14,guideY+149,g.detail,g.angleInside?RGB(128,255,177):RGB(84,233,214));
         fill(guideX+12,guideY+176,guideW-24,3,RGB(58,70,79));

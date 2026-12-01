@@ -596,6 +596,7 @@ struct VrHandMenuState {
     bool calibrationOriginalWeaponLeft{};
     bool nativeResearchTestPage{};
     bool guidedTestingEnabled{true};
+    bool allInvestigations{}; // session-only master guided queue
     unsigned manualResearchGroup{}; // 17 kill stats, 18 body/weapon anchor; session only
     unsigned anchorCalibrationEvents{},anchorHipEvents{},anchorWheelEvents{};
     bool anchorFreePlay{},anchorComparisonActive{},anchorPriorSpatial{},anchorPriorOffsetsInitialized{};

@@ -15,6 +15,7 @@ std::vector<VrLiveMenuEntry> activeVrMenuEntries(){
     if(s.vrHandMenu.page==kharvox::VrMenuPage::Dev){
         using D=kharvox::VrMenuDevOption;
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
+        rows.push_back({"Investigation Assistant",VrLiveMod::Other,s.vrHandMenu.allInvestigations,D::GuidedTesting});
         rows.push_back({"Kill Counter",VrLiveMod::Other,s.vrHandMenu.manualResearchGroup==17,D::KillCounterResearch});
         rows.push_back({"Body / Weapon Anchor Tests",VrLiveMod::Other,s.vrHandMenu.manualResearchGroup==18,D::BodyAnchorResearch});
 #endif
@@ -40,7 +41,9 @@ std::vector<VrLiveMenuEntry> activeVrMenuEntries(){
             s.vrHandMenu.objectGrappleActive()||s.vrHandMenu.objectMeleeActive(),D::GrappleAnchor});
         rows.push_back({"Native Interaction Research Suite",VrLiveMod::Other,s.vrHandMenu.nativeResearchActive(),D::NativeInteractionResearch});
 #endif
+#if !KHARVOX_EXPERIMENTAL_WORLD_GRAB
         rows.push_back({"Guided Instructions",VrLiveMod::Other,s.vrHandMenu.guidedTestingEnabled,D::GuidedTesting});
+#endif
         return rows;
     }
     return rows;

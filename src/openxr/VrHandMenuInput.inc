@@ -1236,15 +1236,24 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                     m.devControllerInputs=!m.devControllerInputs;
                     m.message=m.devControllerInputs?"Gunslinger input monitor ON.":"Gunslinger input monitor OFF.";
                 }else if(kind==D::GuidedTesting&&chosen<=134){
-                    if(chosen==130){m.guidedTestingEnabled=!m.guidedTestingEnabled;m.message=m.guidedTestingEnabled?"Guided Testing ON":"Guided Testing OFF";}
+                    if(chosen==130){
+#if KHARVOX_EXPERIMENTAL_WORLD_GRAB
+                        if(m.allInvestigations){guidedStopAll();m.message="Investigation Assistant stopped.";}
+                        else{guidedStartAll();m.message="All outstanding tests armed. Close DEV.";}
+#else
+                        m.guidedTestingEnabled=!m.guidedTestingEnabled;m.message=m.guidedTestingEnabled?"Guided Testing ON":"Guided Testing OFF";
+#endif
+                    }
                     else{m.guidedCommand=static_cast<unsigned>(chosen-130);m.message="Guide command queued; resume gameplay.";}
                     log("[GUIDED-TEST] menu "+m.message);
                 }else if(kind==D::KillCounterResearch&&chosen==130){
+                    if(m.allInvestigations)guidedStopAll();
                     if(m.manualResearchGroup==18)guidedRestoreAnchor();
                     m.manualResearchGroup=m.manualResearchGroup==17?0u:17u;
                     m.guidedTestingEnabled=true;m.guidedCommand=0;guidedRun={};
                     m.message=m.manualResearchGroup?"Kill investigator armed. Close DEV.":"Investigator stopped.";
                 }else if(kind==D::BodyAnchorResearch&&chosen<=134){
+                    if(m.allInvestigations)guidedStopAll();
                     if(chosen>=132){
                         m.anchorResearchMode=unsigned(chosen-132);
                         if(m.manualResearchGroup==18){guidedSetAnchorMode();guidedRun={};}
@@ -1270,6 +1279,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                     m.message=m.dynamicSurfaceOffset?"Kick & Grab ON; kick first, then Grip.":"Kick & Grab OFF.";
                     log("[SURFACE-GRAPPLE] "+m.message);
                 }else if(kind==D::NativeInteractionResearch){
+                    if(m.allInvestigations)guidedStopAll();
                     const int index=chosen-130;
                     if(!index){m.nativeResearchTestPage=!m.nativeResearchTestPage;m.message=m.nativeResearchTestPage?"TEST: held movement comparison only.":"COLLECT: select groups, then close DEV.";}
                     else{
