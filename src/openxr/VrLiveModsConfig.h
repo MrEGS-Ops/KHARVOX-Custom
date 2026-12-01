@@ -118,7 +118,7 @@ float punchSpeedMetersPerSec{2.8f};
     std::array<int,5> killDisplayPosition{{statsPixelPosition(367,10),statsPixelPosition(367,56),statsPixelPosition(367,102),statsPixelPosition(367,148),statsPixelPosition(367,194)}};
     bool killStreakIndicator{true};
     bool levelSummaryEnabled{true};
-    bool statsHudEnabled{true};
+    bool statsHudEnabled{false}; // no HUD display until explicitly chosen
 };
 // Native Sync Action pacing is inverse to the displayed speed: lower Hz
 // gives a faster kill, higher Hz a slower one (30 = fast, 240 = slow).
@@ -206,14 +206,10 @@ inline bool vrStatsSetEnabled(VrLiveSettings& s,int item,bool on) noexcept {
     else s.killDisplayEnabled[item-7]=on;
     return true;
 }
-// Record defaults are temporary; custom positions and ordinary preferences survive.
-inline VrLiveSettings vrStatsRecordLayout(const VrLiveSettings& saved,bool recording){
-    auto result=saved;
-    if(recording){
-        vrStatsSetEnabled(result,4,true);
-        vrStatsSetEnabled(result,7,true);
-    }
-    return result;
+// Global HUD visibility is independent of the saved counter selection.
+inline bool vrStatsHasLayout(const VrLiveSettings& s) noexcept {
+    for(int i=0;i<kVrStatsItemCount;++i)if(vrStatsEnabled(s,i))return true;
+    return false;
 }
 // Ordinary display changes never close the Mod Menu. Only a successful
 // confirmed DEV Reset All does; failed writes and per-item resets stay open.
@@ -564,6 +560,14 @@ inline bool vrLiveLoad(const std::string& path,VrLiveSettings& out){
     if(!vrLiveValidSettings(next))return false;
     out=next;
     return true;
+}
+// Loading a missing settings file is intentionally successful elsewhere.
+// A ranked run, however, needs a real persisted, nonempty HUD layout.
+inline bool vrStatsHasSavedLayout(const std::string& path){
+    std::error_code ec;
+    if(!std::filesystem::is_regular_file(path,ec)||ec)return false;
+    VrLiveSettings saved{};
+    return vrLiveLoad(path,saved)&&vrStatsHasLayout(saved);
 }
 inline bool vrLiveSave(const std::string& path,const VrLiveSettings& s){
     if(!vrLiveValidSettings(s))return false;

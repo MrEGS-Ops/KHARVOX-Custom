@@ -3574,7 +3574,6 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
                 s.levelRecordKillBaseline=s.killStats.session;
                 s.observedSessionDeaths=deaths;
                 s.levelStartNoticeMs=now;
-                if(s.restartTrialPhase!=2)s.vrLiveSettings.statsHudEnabled=true;
                 kharvox::queueLevelRunCue(s.levelRunCues,true,now);
                 s.levelResultNoticeStartedAtMs.store(0,std::memory_order_release);
                 log("[LEVEL-STATS] GO; level run started; mission="+kharvox::levelRunMissionLabel(progress.verifiedMapKey));

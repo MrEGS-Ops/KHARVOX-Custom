@@ -170,6 +170,7 @@ void radialInput(int hit,bool click,bool rightGrip){
                 else{m.message=s.vrLiveSettings.levelSummaryEnabled?"Level Summary ON":"Level Summary OFF";kharvox::queueMenuSaveCue(s.configSaveCues,true,true,GetTickCount64());}return;}
             if(setting.action==3){handleVrLevelRecordTrack(-1);return;}
             m.page=setting.action==1?VrMenuPage::Stats:VrMenuPage::Records;
+            m.hudRunPending=false;m.hudRunGeneration=0;
             m.hudDraft=s.vrLiveSettings;
             m.hudDrag=m.hudSelection=-1;
             m.navigation={};
@@ -189,6 +190,7 @@ int hudTrayY(int item){
 bool hudInTray(int x,int y,int item){return x>=hudTrayX(item)&&x<hudTrayX(item)+254&&y>=hudTrayY(item)&&y<hudTrayY(item)+35;}
 int hudTarget(int x,int y){
     const auto& m=s.vrHandMenu;
+    if(y>=660&&y<708&&x>=6&&x<210)return 104;
     if(y>=660&&y<708&&x>=220&&x<640)return 100+(x-220)/140;
     if(y>=660&&y<708&&x>=650&&x<950)return 103;
     for(int pass=0;pass<2;++pass)for(int i=kharvox::kVrStatsItemCount-1;i>=0;--i){
@@ -205,13 +207,26 @@ void hudInput(int x,int y,bool press,bool down){
     auto& m=s.vrHandMenu;
     const int hit=hudTarget(x,y);
     if(press&&hit>=100){
+        if(hit==104){m.hudDraft.statsHudEnabled=!m.hudDraft.statsHudEnabled;return;}
         if(hit==103){m.hudDraft.killStreakIndicator=!m.hudDraft.killStreakIndicator;return;}
         if(hit==102){if(m.hudSelection>=0)kharvox::vrStatsSetEnabled(m.hudDraft,m.hudSelection,false);return;}
         if(hit==100){
+            if(m.hudRunPending&&!kharvox::vrStatsHasLayout(m.hudDraft)){
+                m.message="Place at least one death, kill or time counter before saving.";return;
+            }
             if(!kharvox::vrLiveSave(kharvox::runtimePathA("vr_live_mods_saved.cfg"),m.hudDraft)){m.message="HUD save failed";return;}
             s.vrLiveSettings=m.hudDraft;
             kharvox::queueCalibrationSaveCue(s.configSaveCues,true,true,GetTickCount64());
+            if(m.hudRunPending){
+                const bool sameLevel=m.hudRunGeneration==KharvoxCameraLevelTransitionGeneration();
+                m.hudRunPending=false;m.hudRunGeneration=0;
+                if(sameLevel&&beginVrLevelRunCountdown())return;
+                m.page=kharvox::VrMenuPage::Mods;
+                m.message="HUD saved. Start the run again in a playable level.";
+                m.consumeMenuTriggerUntilRelease=true;return;
+            }
         }
+        m.hudRunPending=false;m.hudRunGeneration=0;
         m.mode=kharvox::VrHandMenuMode::Closed;m.consumeMenuTriggerUntilRelease=true;return;
     }
     if(press&&hit>=0&&hit<kharvox::kVrStatsItemCount){

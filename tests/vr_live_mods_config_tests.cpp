@@ -300,11 +300,25 @@ int main(){
     assert(!vrStatsEnabled(recordPrefs,4)&&!vrStatsEnabled(recordPrefs,7));
     const auto customTime=statsPixelPosition(600,300);
     assert(vrStatsSetCorner(recordPrefs,4,customTime));
-    const auto activeRecord=vrStatsRecordLayout(recordPrefs,true);
-    assert(vrStatsEnabled(activeRecord,4)&&vrStatsEnabled(activeRecord,7));
-    assert(vrStatsCorner(activeRecord,4)==customTime);
-    assert(!vrStatsEnabled(recordPrefs,4)&&!vrStatsEnabled(recordPrefs,7));
-    assert(!vrStatsEnabled(vrStatsRecordLayout(recordPrefs,false),4));
+    assert(!recordPrefs.statsHudEnabled);
+    assert(!vrStatsHasLayout(recordPrefs));
+    std::remove(file.c_str());
+    assert(!vrStatsHasSavedLayout(file));
+    assert(vrLiveSave(file,recordPrefs));
+    assert(!vrStatsHasSavedLayout(file)); // unrelated saved settings are insufficient
+    recordPrefs.statsHudEnabled=true;
+    assert(vrLiveSave(file,recordPrefs)&&!vrStatsHasSavedLayout(file));
+    for(int item=0;item<kVrStatsItemCount;++item){
+        VrLiveSettings chosen{};
+        assert(vrStatsSetCorner(chosen,item,customTime));
+        assert(vrStatsSetEnabled(chosen,item,true));
+        assert(vrStatsHasLayout(chosen)&&!chosen.statsHudEnabled);
+        assert(vrLiveSave(file,chosen)&&vrStatsHasSavedLayout(file));
+        VrLiveSettings loaded{};
+        assert(vrLiveLoad(file,loaded)&&!loaded.statsHudEnabled);
+        assert(vrStatsCorner(loaded,item)==customTime);
+        for(int j=0;j<kVrStatsItemCount;++j)assert(vrStatsEnabled(loaded,j)==(j==item));
+    }
     std::remove(file.c_str());
     return 0;
 }

@@ -572,6 +572,8 @@ struct VrHandMenuState {
     unsigned long long wheelReleasedAt{};
     float wheelAxisX{},wheelAxisY{};
     VrLiveSettings hudDraft{};
+    bool hudRunPending{};
+    std::uint64_t hudRunGeneration{};
     int hudSelection{-1},hudDrag{-1},hudOffsetX{},hudOffsetY{},hudX{},hudY{};
     int hudCompactWidth{kharvox::statsCompactMinWidth};
     std::uint64_t hudCompactWidthMs{};

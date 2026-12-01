@@ -118,7 +118,7 @@ void paintVrHandMenu() {
         ||(m.pendingStatsReset>=0&&m.confirmDeathResetUntilMs&&noticeNow<=m.confirmDeathResetUntilMs);
     const float noticeOpacity=m.messageNotice.update(m.message,noticeNow,pendingConfirmation);
     const COLORREF descriptionBackground=RGB(21,31,39);
-    const auto layout=editingHud?m.hudDraft:kharvox::vrStatsRecordLayout(s.vrLiveSettings,s.levelProgress.armed);
+    const auto& layout=editingHud?m.hudDraft:s.vrLiveSettings;
     const int countdown=kharvox::levelRunCountdownNumber(s.levelCountdownStartedMs,noticeNow);
     const bool countdownView=statsGameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&countdown>0;
     const bool startNotice=countdownView||(statsGameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&s.levelProgress.armed
@@ -565,7 +565,9 @@ void paintVrHandMenu() {
         }
         if(editingHud){
             SelectObject(dc,smallFont);
-            write(332,335,"CLICK AND DRAG INTO POSITION",muted);
+            if(m.hudRunPending){
+                write(130,335,kharvox::vrStatsHasLayout(layout)?"LAYOUT READY - SAVE & START":"PLACE AT LEAST ONE DEATH, KILL OR TIME COUNTER",kharvox::vrStatsHasLayout(layout)?RGB(128,255,177):RGB(255,219,134));
+            }else write(332,335,"CLICK AND DRAG INTO POSITION",muted);
             write(16,430,"DEATHS",statAccent(6));write(363,430,"KILLS",statAccent(7));write(710,430,"TIME",statAccent(4));
             for(int i=0;i<kharvox::kVrStatsItemCount;++i){
                 if(!statsVisible[i]&&m.hudDrag!=i){
@@ -583,10 +585,13 @@ void paintVrHandMenu() {
             }
             fill(650,660,300,48,RGB(27,36,42));
             write(660,672,layout.killStreakIndicator?"KILL STREAK: ON":"KILL STREAK: OFF",layout.killStreakIndicator?RGB(235,202,132):muted);
-            const char* labels[]={"SAVE","CANCEL","REMOVE"};
+            fill(6,660,204,48,RGB(27,36,42));
+            write(16,672,layout.statsHudEnabled?"HUD DISPLAY: ON":"HUD DISPLAY: OFF",layout.statsHudEnabled?RGB(128,255,177):muted);
+            const char* labels[]={m.hudRunPending?"SAVE & START":"SAVE","CANCEL","REMOVE"};
             for(int i=0;i<3;++i){
                 fill(220+i*140,660,137,48,RGB(27,36,42));
-                write(245+i*140,672,labels[i],i==2&&(m.hudSelection<0||!kharvox::vrStatsEnabled(layout,m.hudSelection))?muted:white);
+                const bool disabled=(i==0&&m.hudRunPending&&!kharvox::vrStatsHasLayout(layout))||(i==2&&(m.hudSelection<0||!kharvox::vrStatsEnabled(layout,m.hudSelection)));
+                write((i==0&&m.hudRunPending?228:245)+i*140,672,labels[i],disabled?muted:white);
             }
         }
     }else if(calibrationView){

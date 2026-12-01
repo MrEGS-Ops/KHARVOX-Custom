@@ -555,6 +555,40 @@ void captureVrLivePosition(){
     m.mode=kharvox::VrHandMenuMode::Menu;
     m.message="Zone saved to UserData and applied instantly.";
 }
+// Shared countdown entry for confirmed normal starts and first-time HUD setup.
+bool beginVrLevelRunCountdown(){
+    auto& menu=s.vrHandMenu;
+    const auto now=GetTickCount64();
+    if(s.restartTrialPhase||s.levelCountdownStartedMs
+        ||(s.levelProgress.armed&&!s.levelProgress.completed)
+        ||!KharvoxCameraGameplayActive()||KharvoxHudEndOfLevelMenuActive()
+        ||!kharvox::vrStatsHasSavedLayout(kharvox::runtimePathA("vr_live_mods_saved.cfg"))){
+        menu.message="Cannot start run now. Saved HUD layout and playable level required.";
+        return false;
+    }
+    menu.hudRunPending=false;menu.hudRunGeneration=0;
+    menu.pendingStatsReset=-1;menu.confirmDeathResetUntilMs=0;
+    s.levelCountdownStartedMs=kharvox::levelRunCountdownStart(now);
+    s.levelRunCues={};
+    s.levelCountdownLastCue=0;
+    s.levelCountdownMission=readCurrentNativeMission();
+    s.levelCountdownGeneration=KharvoxCameraLevelTransitionGeneration();
+    s.levelCountdownDeaths=KharvoxHudCampaignSessionDeaths();
+    s.levelStartNoticeMs=0;
+    // Run startup leaves all HUD preferences unchanged.
+    // Exact same input suppression as DEV Reset All: no trigger-to-fire,
+    // A-to-crouch or B-to-jump leaking into DOOM on automatic close.
+    menu.mode=kharvox::VrHandMenuMode::Closed;
+    menu.navigation={};
+    menu.liveCapture=kharvox::VrLiveCapture::None;
+    menu.consumeMenuFaceUntilRelease=true;
+    menu.consumeMenuTriggerUntilRelease=true;
+    menu.hovered=-1;
+    menu.cursorX=menu.cursorY=-1.f;
+    menu.message.clear();
+    log("[LEVEL-STATS] confirmed level run; 500ms settle then 3-second countdown");
+    return true;
+}
 // Both start shortcuts operate on the current game, never the browsed leaderboard row.
 bool handleVrLevelRecordTrack(int /*missionIndex*/){
     auto& menu=s.vrHandMenu;
@@ -585,32 +619,24 @@ bool handleVrLevelRecordTrack(int /*missionIndex*/){
     if(!KharvoxCameraGameplayActive()||KharvoxHudEndOfLevelMenuActive()){
         menu.message="Enter a playable level before starting a run.";return false;
     }
+    if(!kharvox::vrStatsHasSavedLayout(kharvox::runtimePathA("vr_live_mods_saved.cfg"))){
+        menu.hudRunPending=true;
+        menu.hudRunGeneration=KharvoxCameraLevelTransitionGeneration();
+        menu.pendingStatsReset=-1;menu.confirmDeathResetUntilMs=0;
+        menu.hudDraft=s.vrLiveSettings;
+        menu.hudDrag=menu.hudSelection=-1;
+        menu.navigation={};menu.page=kharvox::VrMenuPage::Stats;
+        menu.mode=kharvox::VrHandMenuMode::Menu;
+        menu.message="Place at least one counter, then SAVE & START.";
+        return true;
+    }
     if(!kharvox::vrConfirmLevelStart(menu,0,now)){
         const int mission=readCurrentNativeMission();
         const std::string key=mission>=0?kharvox::kCampaignMissions[mission].key:"";
         menu.message=kharvox::levelRunMissionLabel(key)+". Press START RUN again to confirm.";
         return true; // First press only arms confirmation; time is unchanged.
     }
-    s.levelCountdownStartedMs=kharvox::levelRunCountdownStart(now);
-    s.levelRunCues={};
-    s.levelCountdownLastCue=0;
-    s.levelCountdownMission=readCurrentNativeMission();
-    s.levelCountdownGeneration=KharvoxCameraLevelTransitionGeneration();
-    s.levelCountdownDeaths=KharvoxHudCampaignSessionDeaths();
-    s.levelStartNoticeMs=0;
-    // Record HUD is a temporary overlay of the saved layout, not a preference write.
-    // Exact same input suppression as DEV Reset All: no trigger-to-fire,
-    // A-to-crouch or B-to-jump leaking into DOOM on automatic close.
-    menu.mode=kharvox::VrHandMenuMode::Closed;
-    menu.navigation={};
-    menu.liveCapture=kharvox::VrLiveCapture::None;
-    menu.consumeMenuFaceUntilRelease=true;
-    menu.consumeMenuTriggerUntilRelease=true;
-    menu.hovered=-1;
-    menu.cursorX=menu.cursorY=-1.f;
-    menu.message.clear();
-    log("[LEVEL-STATS] confirmed level run; 500ms settle then 3-second countdown");
-    return true;
+    return beginVrLevelRunCountdown();
 }
 // Record resets are separate from Stats RESET ALL. Neither reset
 // modifies live counters, timer values or HUD display positions.

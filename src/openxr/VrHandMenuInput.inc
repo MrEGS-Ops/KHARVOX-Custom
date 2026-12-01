@@ -578,6 +578,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
         m.calibrationWheel=m.waitingForEquip=m.supportPreviewHeld=false;
         if(m.weaponCalibrationStage)finishVrWeaponSequence();
         m.hudDrag=m.hudSelection=-1;
+        m.hudRunPending=false;m.hudRunGeneration=0;
         m.mode=kharvox::VrHandMenuMode::Closed;
         m.punchCalibration={};
         m.autoSelectingWeapon=false;
@@ -597,6 +598,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
         return false;
     }
     if(shortcut==kharvox::VrMenuShortcutAction::Toggle){
+        m.hudRunPending=false;m.hudRunGeneration=0;
         // Swallow the long click so it cannot trigger Hand Focus or melee.
         s.offHandStickInput.right={};
         if(m.mode==kharvox::VrHandMenuMode::Closed){
@@ -818,7 +820,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
         }else if(m.page==kharvox::VrMenuPage::Stats
             ||m.page==kharvox::VrMenuPage::DevStats){
             const bool dev=m.page==kharvox::VrMenuPage::DevStats;
-            if(!dev){m.mode=kharvox::VrHandMenuMode::Closed;m.consumeMenuFaceUntilRelease=true;}
+            if(!dev){m.hudRunPending=false;m.hudRunGeneration=0;m.mode=kharvox::VrHandMenuMode::Closed;m.consumeMenuFaceUntilRelease=true;}
             else if(m.navigation.settingsColumn){
                 m.navigation.settingsColumn=false;
                 m.navigation.actionIndex=0;
