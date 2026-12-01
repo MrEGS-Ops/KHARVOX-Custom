@@ -517,7 +517,7 @@ int vrMenuRayTarget(float&pixelX,float&pixelY,XrTime displayTime,bool left=false
             }
             if(row<0||row>=static_cast<int>(list.size()))return -1;
             const int optionY=186;
-            const int optionCount=list[row].developer==kharvox::VrMenuDevOption::BodyAnchorResearch?5:(list[row].developer==kharvox::VrMenuDevOption::KillCounterResearch||list[row].developer==kharvox::VrMenuDevOption::MissionRestartResearch)?1:list[row].developer==kharvox::VrMenuDevOption::SpatialZoneLock?4:list[row].developer==kharvox::VrMenuDevOption::GuidedTesting?5:list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch?7:list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor?1:expInline?3:list[row].mod==kharvox::VrLiveMod::Gunslinger?3:5;
+            const int optionCount=list[row].developer==kharvox::VrMenuDevOption::BodyAnchorResearch?5:(list[row].developer==kharvox::VrMenuDevOption::KillCounterResearch||list[row].developer==kharvox::VrMenuDevOption::MissionRestartResearch)?1:list[row].developer==kharvox::VrMenuDevOption::SpatialZoneLock?4:list[row].developer==kharvox::VrMenuDevOption::GuidedTesting?5:list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch?7:list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor?1:expInline?2:list[row].mod==kharvox::VrLiveMod::Gunslinger?3:5;
             const bool grappleInline=list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor;
             const bool researchInline=list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch;
             const int optionStep=researchInline?52:grappleInline?60:expInline?91:68;
@@ -1101,7 +1101,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
             if(n>0)m.selectedRow=std::clamp(m.selectedRow,0,n-1);
             const auto optionCount=[&](const VrLiveMenuEntry& entry)->int{
                 using D=kharvox::VrMenuDevOption;
-                return entry.developer==D::SpatialZoneLock?4:entry.developer==D::Experimental?3:
+                return entry.developer==D::SpatialZoneLock?4:entry.developer==D::Experimental?2:
                     entry.developer==D::GuidedTesting?5:
                     entry.developer==D::NativeInteractionResearch?7:
                     entry.developer==D::BodyAnchorResearch?5:1;
@@ -1320,14 +1320,11 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                         }else m.nativeResearchMask^=bit;
                         log("[NATIVE-RESEARCH] collect="+std::to_string(m.nativeResearchMask)+" test="+std::to_string(m.nativeResearchTestMask)+" ready="+std::to_string(ready));
                     }
-                }else if(kind==D::Experimental&&chosen<=132){
+                }else if(kind==D::Experimental&&chosen<=131){
                     const auto previous=m.objectDiscovery;
                     const int option=chosen-130;
                     if(option==0){
                         m.objectDiscovery.enabled=!m.objectDiscovery.enabled;
-                    }else if(option==2){
-                        m.objectDiscovery.grabReachLaserEnabled=
-                            !m.objectDiscovery.grabReachLaserEnabled;
                     }else{
                         const bool pointerSet=pointed==chosen
                             &&std::isfinite(m.cursorX);
@@ -1350,8 +1347,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                             +(m.objectDiscovery.enabled?"ON":"OFF")
                             +" scan="+std::to_string(static_cast<int>(
                                 m.objectDiscovery.scanRadiusMetres))
-                            +"m reach=2m laser="
-                            +(m.objectDiscovery.grabReachLaserEnabled?"ON":"OFF");
+                            +"m reach=2m";
                     }
                 }
             }

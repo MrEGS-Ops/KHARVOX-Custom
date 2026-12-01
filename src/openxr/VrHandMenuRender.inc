@@ -1186,14 +1186,6 @@ void paintVrHandMenu() {
                     write(548,top+59,"A: NEXT STEP  POINTER: SELECT",muted);
                 };
                 slider(1,277,"SCAN RADIUS",cfg.scanRadiusMetres,1.f,50.f);
-                const bool laserSelected=m.hovered==132
-                    ||(m.navigation.usingStick&&m.navigation.actionIndex==2);
-                fill(531,368,384,77,laserSelected
-                    ?RGB(52,83,99):RGB(39,49,63));
-                write(548,385,std::string("GRAB REACH LASER: ")
-                    +(cfg.grabReachLaserEnabled?"ON":"OFF"),
-                    cfg.grabReachLaserEnabled?RGB(128,255,177):white);
-                write(548,416,"A / TRIGGER: TOGGLE",muted);
                 write(538,480,"Fixed grab reach: 2 metres.",white);
                 write(538,562,"Kick & Grab is the only grab mode.",muted);
                 const unsigned discoverySource=KharvoxCameraObjectDiscoverySourceMode();
