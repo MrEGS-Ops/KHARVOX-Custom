@@ -357,6 +357,7 @@ struct State {
     bool wheelSelectionFrozen{};
     kharvox::BackWeaponKind gestureWheelOriginalWeapon{kharvox::BackWeaponKind::Unknown};
     kharvox::GestureWheelCancelDrain wheelCancelDrain{};
+    std::uint64_t wheelTurnGuardUntilMs{};
     bool wheelWeaponGripSuppressedUntilRelease{};
     bool wheelSupportGripSuppressedUntilRelease{};
     XrVector2f frozenWheelStick{};
@@ -2102,6 +2103,13 @@ void holdNativeTurnCvars(float degreesPerSecond){
     if(int* value=reinterpret_cast<int*>(doomFloat(joyGammaLookCurrentRva)))*value=0;
     if(int* value=reinterpret_cast<int*>(doomFloat(joySmoothingEnabledCurrentRva)))*value=0;
     if(float* value=doomFloat(joyEdgeAccelerationScalarCurrentRva))*value=0.f;
+}
+// Native DOOM consumes the same right-stick axes for wheel selection and
+// yaw. Keep the yaw carrier disabled through the native wheel-close edge.
+bool wheelTurnGuard(bool wheelOwnsAxes){
+    const auto now=GetTickCount64();
+    if(wheelOwnsAxes)s.wheelTurnGuardUntilMs=now+100;
+    return wheelOwnsAxes||now<s.wheelTurnGuardUntilMs;
 }
 float nativePhysicalBodyTurnX(bool gameplay,bool manualTurnActive){
     if(!gameplay||manualTurnActive||!s.head.valid||s.postCinematicYawGuard.active){s.bodyFollowTurnX=0.f;return 0.f;}
@@ -4845,15 +4853,16 @@ void updateGameplayActions(XrTime displayTime){
         s.usePulseUntil=0;
         s.meleePulseUntil=0;s.physicalPunchPulseUntil=0;
     }
-    if(!gameplay||weaponWheelActive){s.snapTurnActivationPending=false;s.artificialTurnActive=false;s.artificialTurnRemainingDegrees=0.f;publishArtificialTurnYaw();}
+    const bool wheelOwnsTurn=wheelTurnGuard(weaponWheelActive||s.behindHeadWheelActive||s.wheelCancelDrain.active());
+    if(!gameplay||wheelOwnsTurn){s.snapTurnActivationPending=false;s.artificialTurnActive=false;s.artificialTurnRemainingDegrees=0.f;publishArtificialTurnYaw();}
     const float manualTurnX=objectGripFineTuneOwnsSticks?0.f:
         nativeManualTurnX(displayTime,turnActive&&gameplay
-            &&!weaponSelectDown&&!weaponWheelActive);
+            &&!weaponSelectDown&&!wheelOwnsTurn);
     const bool manualTurnActive=manualTurnX!=0.f;
     const float physicalBodyTurnX=objectGripFineTuneOwnsSticks?0.f:
-        nativePhysicalBodyTurnX(gameplay&&!weaponWheelActive,manualTurnActive);
+        nativePhysicalBodyTurnX(gameplay&&!wheelOwnsTurn,manualTurnActive);
     const float gameplayTurnX=manualTurnActive?manualTurnX:physicalBodyTurnX;
-    holdNativeTurnCvars(physicalBodyTurnX!=0.f?bodyFollowYawSpeed:manualTurnCarrierSpeed());
+    holdNativeTurnCvars(wheelOwnsTurn?0.f:physicalBodyTurnX!=0.f?bodyFollowYawSpeed:manualTurnCarrierSpeed());
     auto nativeUiRightStick=centeredNativeUiStick(s.rightStick);
     nativeUiRightStick.y=rightStickY;
     XrVector2f wheelSelectionStick=s.leftStick;

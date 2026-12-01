@@ -20,7 +20,7 @@ const RadialGroup radialGroups[]{
     {"HUD / Stats",{{"HUD Display",RadialMod::Stats,5,RadialControl::Toggle},{"Level Summary",RadialMod::Stats,4,RadialControl::Toggle},{"Configure HUD",RadialMod::Stats,1},{"Start level run",RadialMod::Stats,3},{"Run history",RadialMod::Stats,2}}},
     {"PAINSAW",{}},
     {"Glory Kills",{
-        {"Calibrate punches",RadialMod::PhysicalGloryKills,150},
+        {"Punch Calibrator",RadialMod::PhysicalGloryKills,150},
         {"Punch threshold",RadialMod::PhysicalGloryKills,130,RadialControl::Stepper},
         {"Punch hands",RadialMod::PhysicalGloryKills,132,RadialControl::Choice},
         {"Reset punch",RadialMod::PhysicalGloryKills,133,RadialControl::Reset},

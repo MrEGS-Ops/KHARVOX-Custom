@@ -321,16 +321,17 @@ void paintVrHandMenu() {
             "Press L3 + R3 together to reconnect.",RGB(255,204,128));
     }else if(punchView){
         const auto& d=m.punchCalibration;
-        SelectObject(dc,regular);write(40,20,"PHYSICAL PUNCH CALIBRATION",white);
+        SelectObject(dc,regular);write(40,20,"PUNCH CALIBRATOR",white);
         SelectObject(dc,smallFont);
         if(d.sample<kharvox::punchTargetCount){
             const int target=d.sample;
             const std::string hand=d.activeHand<0?"EITHER HAND":d.activeHand==0?"RIGHT HAND":"LEFT HAND";
             write(40,49,hand+"  /  TARGET "+std::to_string(target+1)+" of 13",RGB(84,233,214));
-            write(40,75,!d.tracked?"Waiting for headset and controller tracking":
-                d.activeHand<0?"Ready position: HOLD the trigger of either hand.":
-                "PUNCH toward YELLOW. RELEASE trigger at full extension.",RGB(255,225,54));
-            write(40,101,d.activeHand<0?"Look at the centre. Choose either hand for each target.":"Keep trigger held during the punch; release BEFORE returning.",white);
+            SelectObject(dc,regular);
+            write(40,80,!d.tracked?"WAITING FOR TRACKING":
+                d.activeHand<0?"HOLD TRIGGER":"PUNCH AT YELLOW",RGB(255,225,54));
+            SelectObject(dc,smallFont);
+            write(40,113,d.activeHand<0?"Look straight ahead. Either hand.":"RELEASE trigger at full extension, before returning.",white);
             const int cx=480,cy=382,r=d.radius,k=int(r*.7071f);
             HPEN pen=CreatePen(PS_SOLID,2,RGB(76,120,135));
             auto oldPen=SelectObject(dc,pen);auto oldBrush=SelectObject(dc,GetStockObject(NULL_BRUSH));
@@ -345,9 +346,9 @@ void paintVrHandMenu() {
             }
             SelectObject(dc,oldBrush);SelectObject(dc,oldPen);DeleteObject(pen);
         }else{
-            write(40,50,"ALL 13 PUNCHES RECORDED",RGB(84,233,214));
+            write(40,50,"13 / 13 COMPLETE",RGB(84,233,214));
             char speed[90]{};std::snprintf(speed,sizeof(speed),"Suggested speed: %.1f m/s",kharvox::punchCalibrationSpeed(d,s.vrLiveSettings.punchSpeedMetersPerSec));
-            write(40,78,speed,white);write(40,104,"A or RIGHT TRIGGER outside buttons: SAVE. B: CANCEL.",RGB(255,225,54));
+            write(40,78,speed,white);write(40,113,"A / RIGHT TRIGGER: SAVE     B: CANCEL",RGB(255,225,54));
         }
         if(!m.message.empty()){fill(20,592,920,46,RGB(18,29,38));write(40,603,m.message,white);}
         const char* buttons[]{"- RING","+ RING","RETRY","UNDO","RESTART"};

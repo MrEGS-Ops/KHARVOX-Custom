@@ -722,33 +722,33 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
         kharvox::PunchVec rightPos{},leftPos{};float rightSpeed{},leftSpeed{};
         const bool rightTracked=readPunch(0,rightPos,rightSpeed),leftTracked=readPunch(1,leftPos,leftSpeed);
         d.tracked=rightTracked||leftTracked;
-        if(bEdge){m.mode=kharvox::VrHandMenuMode::Menu;m.message="Punch calibration cancelled; saved settings unchanged.";d={};}
+        if(bEdge){m.mode=kharvox::VrHandMenuMode::Menu;m.message="Cancelled. Previous settings kept.";d={};}
         else if(control){
-            if(button==0||button==1){d.radius=std::clamp(d.radius+(button==0?-20:20),100,250);m.message="Ring size changed. Return to ready position.";}
-            else if(button==2){kharvox::punchCalibrationCancelStroke(d);m.message="Ready to retry this target.";}
-            else if(button==3){kharvox::punchCalibrationUndo(d);m.message="Previous sample removed.";}
-            else {const int radius=d.radius;d={};d.radius=radius;m.message="Calibration restarted.";}
+            if(button==0||button==1){d.radius=std::clamp(d.radius+(button==0?-20:20),100,250);m.message="Ring resized.";}
+            else if(button==2){kharvox::punchCalibrationCancelStroke(d);m.message="Retry this target.";}
+            else if(button==3){kharvox::punchCalibrationUndo(d);m.message="Previous punch removed.";}
+            else {const int radius=d.radius;d={};d.radius=radius;m.message="Restarted.";}
         }else if(aEdge&&d.sample<kharvox::punchTargetCount){
-            kharvox::punchCalibrationCancelStroke(d);m.message="Sample discarded. Release triggers and try again.";
+            kharvox::punchCalibrationCancelStroke(d);m.message="Release trigger and retry.";
         }else if(d.activeHand>=0){
             const int hand=d.activeHand;const bool right=hand==0;
             const bool tracked=right?rightTracked:leftTracked;
             const auto pos=right?rightPos:leftPos;
             const float speed=right?rightSpeed:leftSpeed;
             if(!kharvox::punchCalibrationObserve(d,speed,tracked)){
-                m.message="Tracking interrupted. Release trigger and retry.";
+                m.message="Tracking lost. Release and retry.";
             }else if(!(right?rightTrigger:leftTrigger)){
                 if(kharvox::punchCalibrationRelease(d,hand,pos,tracked)){
                     m.message.clear();
                     kharvox::queueCalibrationSaveCue(s.configSaveCues,right,true,GetTickCount64());
-                }else m.message="Sample not accepted. Punch outward and release at full extension.";
+                }else m.message="Punch farther, then release.";
             }
         }else if(d.sample<kharvox::punchTargetCount){
             if((triggerEdge&&!leftTrigger)||(leftTriggerEdge&&!rightTrigger)){
                 const int hand=triggerEdge?0:1;
                 if(kharvox::punchCalibrationBegin(d,hand,hand==0?rightPos:leftPos,hand==0?rightTracked:leftTracked))
                     m.message.clear();
-                else m.message="Tracking unavailable. Release trigger and try again.";
+                else m.message="Tracking unavailable. Release and retry.";
             }
         }else if(triggerEdge||aEdge){
             const auto profiles=kharvox::punchCalibrationProfiles(d);
@@ -757,9 +757,9 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                 s.vrLiveSettings.punchProfiles=profiles;s.vrLiveSettings.punchRingRadius=d.radius;
                 s.vrLiveSettings.punchSpeedMetersPerSec=kharvox::punchCalibrationSpeed(d,old.punchSpeedMetersPerSec);
                 if(saveVrLiveSettings()){
-                    m.mode=kharvox::VrHandMenuMode::Menu;m.message="Punch directions and speed saved. Close menu to test.";d={};
+                    m.mode=kharvox::VrHandMenuMode::Menu;m.message="Punch profile saved.";d={};
                 }else s.vrLiveSettings=old;
-            }else m.message="Invalid samples. Undo or restart calibration.";
+            }else m.message="Invalid samples. Undo or restart.";
         }
         releaseMovement();updateVirtualButtons(false,false,false,false,false,false,false,false,false,false,false,false,false,false);
         s.physicalPunchArmed={};s.physicalPunchPulseUntil=0;s.usePulseUntil=0;s.meleePulseUntil=0;
@@ -1391,7 +1391,8 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
     if(!rightGrip)m.consumeDevGripUntilRelease=false;
     const bool menuWalk=kharvox::vrMenuGameplayTurnAllowed(m.mode,m.page,
         m.calibrationWheel,m.waitingForEquip,m.consumeDevGripUntilRelease);
-    if(menuWalk){
+    const bool wheelOwnsTurn=wheelTurnGuard(m.calibrationWheel||m.waitingForEquip);
+    if(menuWalk&&!wheelOwnsTurn){
         if(std::abs(s.rightStick.x)>=s.turnDeadzone)
             kharvox::cancelPostCinematicYawGuard(s.postCinematicYawGuard);
         const float manual=nativeManualTurnX(displayTime,gameplay);
@@ -1405,7 +1406,8 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
         s.previousTurnDisplayTime=displayTime;
         s.previousManualTurnActive=false;
         s.bodyFollowTurnX=0.f;
-        if(m.calibrationWheel||m.waitingForEquip){
+        if(wheelOwnsTurn){
+            holdNativeTurnCvars(0.f);
             s.snapTurnActivationPending=false;
             s.artificialTurnActive=false;
             s.artificialTurnRemainingDegrees=0.f;
