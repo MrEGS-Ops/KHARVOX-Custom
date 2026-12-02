@@ -27,6 +27,15 @@ int main(){
     assert(!physicalPunchInsideHeadCone({0,-.30f,-.4f},{1,0,0},{0,0,-3}));
     assert(!physicalPunchInsideHeadCone({0,-.30f,-.4f},{0,0,0},{0,0,-3}));
     using R=PunchCaptureResult;
+    for(unsigned seed=1;seed<=32;++seed){
+        PunchCalibrationDraft random{};randomizePunchTargets(random,seed);
+        auto order=random.order;std::sort(order.begin(),order.end());
+        for(int i=0;i<punchTargetCount;++i){
+            assert(order[i]==i);const auto a=random.targets[i],b=random.targets[punchMirrorTargets[i]];
+            assert(std::hypot(a.x,a.y)<=.961f&&std::abs(a.x+b.x)<.0001f&&std::abs(a.y-b.y)<.0001f);
+            if(i){const auto p=random.targets[random.order[i-1]],q=random.targets[random.order[i]];assert(std::hypot(p.x-q.x,p.y-q.y)>=.35f);}
+        }
+    }
     PunchCalibrationDraft draft{};
     assert(draft.radius==punchRingMaxRadius);
     assert(punchCalibrationBegin(draft,0,{0,0,-.1f},true,100));
