@@ -20,13 +20,50 @@
 namespace kharvox {
 struct VrLivePoint { float x{},y{},z{}; };
 // Owner-calibrated right/left Gunslinger hip zone SHIFT values captured
-// in-headset on 2026-11-14, not controller positions or wheel offsets.
+// in-headset on 2026-12-02; shifts, not absolute controller positions.
 // Keep existing UserData overrides as-is; these apply on fresh installs
 // and when Gunslinger's in-game Reset is explicitly selected.
 inline constexpr std::array<VrLivePoint,2> kVrLiveFactoryHipShifts{{
-    {-0.0397179f,0.0424916f,-0.0611160f}, // RIGHT hip
-    { 0.0193224f,0.0286265f,-0.1343255f}  // LEFT hip
+{-0.0183263f,-0.0672786f,-0.0730944f},
+    {-0.0060837f,-0.0204533f,-0.1613186f}
 }};
+inline constexpr std::array<VrLivePoint,2> kVrLiveFactoryWheelShifts{{
+    {0.1847760f,-0.1285917f,-0.2430545f},
+    {0.1304891f,-0.0941269f,-0.2756978f}
+}};
+inline constexpr float kVrLiveFactoryPunchSpeed=4.3146534f;
+inline constexpr std::array<PunchDirectionProfile,2> kVrLiveFactoryPunchProfiles=[] {
+    std::array<PunchDirectionProfile,2> p{};
+    p[0].calibrated=true;
+    p[0].samples[0]={{0.0489810f,0.4034891f,-0.9136724f},{-0.0625409f,0.5192033f,-0.8523594f}};
+    p[0].samples[1]={{0.0517070f,0.5520941f,-0.8321769f},{-0.0611073f,0.6491615f,-0.7581922f}};
+    p[0].samples[2]={{0.1985694f,0.4180488f,-0.8864566f},{0.1095219f,0.4702791f,-0.8756955f}};
+    p[0].samples[3]={{-0.0174516f,0.2259796f,-0.9739757f},{-0.1433050f,0.2371137f,-0.9608542f}};
+    p[0].samples[4]={{-0.1906091f,0.4683283f,-0.8627496f},{-0.3669768f,0.5918300f,-0.7176805f}};
+    p[0].samples[5]={{0.0132373f,0.6527873f,-0.7574255f},{-0.1077024f,0.6994860f,-0.7064840f}};
+    p[0].samples[6]={{0.2740555f,0.6062186f,-0.7465873f},{0.1517719f,0.7430810f,-0.6517637f}};
+    p[0].samples[7]={{0.4322316f,0.3538020f,-0.8294577f},{0.3231690f,0.4164442f,-0.8497859f}};
+    p[0].samples[8]={{0.2980897f,0.1235218f,-0.9465120f},{0.1348256f,0.1087111f,-0.9848878f}};
+    p[0].samples[9]={{-0.0730489f,0.0274648f,-0.9969501f},{-0.2375237f,-0.0624580f,-0.9693717f}};
+    p[0].samples[10]={{-0.3590211f,0.1706464f,-0.9175966f},{-0.5272133f,0.1325697f,-0.8393279f}};
+    p[0].samples[11]={{-0.3499060f,0.4683305f,-0.8113152f},{-0.5251626f,0.4818945f,-0.7014142f}};
+    p[0].samples[12]={{-0.1959640f,0.6424288f,-0.7408666f},{-0.3336385f,0.7222474f,-0.6058416f}};
+    p[1].calibrated=true;
+    p[1].samples[0]={{-0.0489810f,0.4034891f,-0.9136724f},{0.0625409f,0.5192033f,-0.8523594f}};
+    p[1].samples[1]={{-0.0517070f,0.5520941f,-0.8321769f},{0.0611073f,0.6491615f,-0.7581922f}};
+    p[1].samples[2]={{0.1906091f,0.4683283f,-0.8627496f},{0.3669768f,0.5918300f,-0.7176805f}};
+    p[1].samples[3]={{0.0174516f,0.2259796f,-0.9739757f},{0.1433050f,0.2371137f,-0.9608542f}};
+    p[1].samples[4]={{-0.1985694f,0.4180488f,-0.8864566f},{-0.1095219f,0.4702791f,-0.8756955f}};
+    p[1].samples[5]={{-0.0132373f,0.6527873f,-0.7574255f},{0.1077024f,0.6994860f,-0.7064840f}};
+    p[1].samples[6]={{0.1959640f,0.6424288f,-0.7408666f},{0.3336385f,0.7222474f,-0.6058416f}};
+    p[1].samples[7]={{0.3499060f,0.4683305f,-0.8113152f},{0.5251626f,0.4818945f,-0.7014142f}};
+    p[1].samples[8]={{0.3590211f,0.1706464f,-0.9175966f},{0.5272133f,0.1325697f,-0.8393279f}};
+    p[1].samples[9]={{0.0730489f,0.0274648f,-0.9969501f},{0.2375237f,-0.0624580f,-0.9693717f}};
+    p[1].samples[10]={{-0.2980897f,0.1235218f,-0.9465120f},{-0.1348256f,0.1087111f,-0.9848878f}};
+    p[1].samples[11]={{-0.4322316f,0.3538020f,-0.8294577f},{-0.3231690f,0.4164442f,-0.8497859f}};
+    p[1].samples[12]={{-0.2740555f,0.6062186f,-0.7465873f},{-0.1517719f,0.7430810f,-0.6517637f}};
+    return p;
+}();
 enum class VrLiveMod : int {
     WeaponGrip, Gunslinger, PhysicalCrouch, Killtime,
     PhysicalGloryKills, HandFocus, Painsaw,
@@ -92,7 +129,7 @@ struct VrLiveSettings {
     // installation inherit the owner's measured right/left hip centres;
     // an already-saved UserData file (including old zero shifts) wins.
     std::array<VrLivePoint,2> hipShift{kVrLiveFactoryHipShifts};
-    std::array<VrLivePoint,2> wheelShift{};
+    std::array<VrLivePoint,2> wheelShift{kVrLiveFactoryWheelShifts};
     int gunslingerDiscDiameterCm{50}; // shared entry diameter; active sphere stays 64 cm
     float crouchStandDelta{0.f};
     float crouchLoweredDelta{-0.56f};
@@ -100,8 +137,8 @@ struct VrLiveSettings {
     bool gaussRequireTwoHandFire{true}; // Gauss trigger needs BOTH physical Grips and an acquired support point
     int gloryKillHz{40}; // KILLTIME factory default; 0 in legacy saves still inherits launcher Hz
     float smoothTurnSpeedDegreesPerSec{0.f}; // 0 inherits the desktop launcher speed
-float punchSpeedMetersPerSec{2.8f};
-    std::array<PunchDirectionProfile,2> punchProfiles{};
+float punchSpeedMetersPerSec{kVrLiveFactoryPunchSpeed};
+    std::array<PunchDirectionProfile,2> punchProfiles{kVrLiveFactoryPunchProfiles};
     int punchRingRadius{punchRingMaxRadius};
     int punchHands{2}; // 0 right, 1 left, 2 both
     bool deathCounterEnabled{}; // optional: never clutter the headset by default
@@ -266,7 +303,8 @@ inline VrPainsawModes vrLivePainsawModes(
 // enabled overrides, weapon grip positions or any other saved settings.
 inline void vrLiveResetGunslingerPositions(VrLiveSettings& s) noexcept {
     s.hipShift=kVrLiveFactoryHipShifts;
-    s.wheelShift={};
+    s.wheelShift=kVrLiveFactoryWheelShifts;
+    s.gunslingerDiscDiameterCm=50;
 }
 inline bool vrLiveValidSettings(const VrLiveSettings& s) {
     if(s.gunslingerDiscDiameterCm<30||s.gunslingerDiscDiameterCm>64)return false;
