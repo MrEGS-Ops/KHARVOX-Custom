@@ -355,7 +355,8 @@ void paintVrHandMenu() {
             MoveToEx(dc,cx-r,cy,nullptr);LineTo(dc,cx+r,cy);MoveToEx(dc,cx,cy-r,nullptr);LineTo(dc,cx,cy+r);
             MoveToEx(dc,cx-k,cy-k,nullptr);LineTo(dc,cx+k,cy+k);MoveToEx(dc,cx-k,cy+k,nullptr);LineTo(dc,cx+k,cy-k);
             for(int i=0;i<kharvox::punchTargetCount;++i){
-                const auto t=kharvox::punchTargets[i];const int x=cx+int(t.x*r),y=cy+int(t.y*r);
+                if(i>target)continue; // conceal upcoming targets
+                const auto t=d.targets[d.order[i]];const int x=cx+int(t.x*r),y=cy+int(t.y*r);
                 HBRUSH brush=CreateSolidBrush(i<target?RGB(66,208,143):i==target?RGB(255,225,54):RGB(61,81,92));
                 SelectObject(dc,brush);const int n=i==target?16:8;Ellipse(dc,x-n,y-n,x+n,y+n);
                 SelectObject(dc,oldBrush);DeleteObject(brush);
@@ -1509,8 +1510,12 @@ void paintVrHandMenu() {
             const int hover=kharvox::holsterDiscAction(m.cursorX,m.cursorY);
             fill(minus,y,kharvox::discButtonW,kharvox::discButtonH,hover==-1?RGB(52,83,99):RGB(39,49,63));
             fill(plus,y,kharvox::discButtonW,kharvox::discButtonH,hover==1?RGB(52,83,99):RGB(39,49,63));
-            write(minus+12,y+3,"-",white);write(plus+10,y+3,"+",white);
-            write(minus+43,y+3,std::to_string(s.vrLiveSettings.gunslingerDiscDiameterCm)+" cm",RGB(84,233,214));
+            auto centerDisc=[&](int left,int width,const std::string& value,COLORREF color){
+                RECT rect{left,y,left+width,y+kharvox::discButtonH};SetTextColor(dc,color);
+                DrawTextA(dc,value.c_str(),int(value.size()),&rect,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);
+            };
+            centerDisc(minus,kharvox::discButtonW,"-",white);centerDisc(plus,kharvox::discButtonW,"+",white);
+            centerDisc(minus+kharvox::discButtonW,plus-minus-kharvox::discButtonW,std::to_string(s.vrLiveSettings.gunslingerDiscDiameterCm)+" cm",RGB(84,233,214));
             // Alignment indicator in the guide: moving dot represents yaw/pitch
             // error, not a head-locked target pretending to track world direction.
             const int cx=guideX+guideW-65,cy=top+68;
