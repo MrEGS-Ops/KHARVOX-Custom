@@ -20,7 +20,7 @@ int main(){
     assert(weaponRecoilIndex("chaingun",true)==9);
     assert(weaponRecoilIndex("chaingun_turret")==9);
     assert(weaponRecoilIndex("chainsaw")==-1);
-    assert(settings.strength[7]==1.f&&settings.strength[9]==3.f);
+    assert(settings.strength[7]==1.f&&settings.strength[9]==4.5f);
     assert(settings.strength[4]==5.f&&settings.recovery[4]==.6f); // Rocket: 500%.
     assert(settings.recovery[7]==.45f&&settings.recovery[9]==.75f);
     assert(recoilAllowedForWeaponMode(2,false)); // Rifle primary
