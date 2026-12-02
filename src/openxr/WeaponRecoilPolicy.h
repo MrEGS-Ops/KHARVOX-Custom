@@ -50,7 +50,7 @@ inline int weaponRecoilIndex(const char* weapon,bool turretMode=false) noexcept 
 // Owner-tested 2026-11-17 recoil presets. Existing UserData always wins;
 // Reset returns to these per-weapon values.
 inline constexpr std::array<float,10> kWeaponRecoilDefaultStrength{{
-    2.00f,2.00f,1.70f,2.45f,5.00f,8.50f,5.00f,1.00f,9.00f,4.50f
+    2.00f,2.00f,1.70f,2.45f,5.00f,8.50f,5.00f,1.00f,9.00f,4.30f
 }};
 inline constexpr std::array<float,10> kWeaponRecoilDefaultRecovery{{
     .70f,.60f,.55f,.60f,.60f,.55f,.25f,.45f,.55f,.75f
