@@ -142,6 +142,7 @@ void radialInput(int hit,bool click,bool rightGrip){
         m.selectedMod=setting.mod;
         if(setting.mod==RadialMod::PhysicalGloryKills&&setting.action==150){
             m.punchCalibration={}; // fresh calibration starts at maximum ring size
+            kharvox::randomizePunchTargets(m.punchCalibration,static_cast<std::uint32_t>(GetTickCount64()));
             m.mode=kharvox::VrHandMenuMode::PunchCalibration;
             m.message.clear();s.physicalPunchArmed={};s.physicalPunchPulseUntil=0;
             return;
