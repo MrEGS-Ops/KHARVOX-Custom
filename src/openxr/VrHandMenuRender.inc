@@ -762,6 +762,9 @@ void paintVrHandMenu() {
                     else if(option.mod==RadialMod::TurnSpeed){
                         const float speed=s.vrLiveSettings.smoothTurnSpeedDegreesPerSec;
                         value=std::to_string(int(speed?speed:s.vrDesktopSmoothTurnSpeed))+" deg/s";
+                    }else if(option.mod==RadialMod::WeaponGrip){
+                        const int cm=s.vrLiveSettings.supportReleaseCm;
+                        value=cm?"+"+std::to_string(cm)+" cm":"OFF";
                     }else if(option.mod==RadialMod::Killtime)value=vrLiveGloryKillSpeedText();
                     else{
                         char speed[24]{};

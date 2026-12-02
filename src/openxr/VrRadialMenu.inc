@@ -10,7 +10,8 @@ struct RadialSetting {
 struct RadialGroup { const char* name; std::vector<RadialSetting> settings; };
 const RadialGroup radialGroups[]{
     {"Weapon Grip",{
-        {"Grip Calibrator",RadialMod::WeaponGrip,130}}},
+        {"Grip Calibrator",RadialMod::WeaponGrip,130},
+        {"Auto release",RadialMod::WeaponGrip,160,RadialControl::Stepper}}},
     {"Movement",{
         {"Turn speed",RadialMod::TurnSpeed,130,RadialControl::Stepper},
         {"Reset turn",RadialMod::TurnSpeed,132,RadialControl::Reset},
@@ -157,7 +158,15 @@ void radialInput(int hit,bool click,bool rightGrip){
                 m.message=s.gunslingerTutorial.enabled?"Tutorial ready. Close menu to begin.":"Tutorial OFF.";
             }
         }else if(setting.mod==RadialMod::PhysicalCrouch&&setting.action==130)openVrCombinedCrouch();
-        else if(setting.mod==RadialMod::WeaponGrip)openCalibrationWheel();
+        else if(setting.mod==RadialMod::WeaponGrip){
+            if(setting.action==130)openCalibrationWheel();
+            else if(setting.action==160){
+                const auto before=s.vrLiveSettings;
+                s.vrLiveSettings.supportReleaseCm=kharvox::vrLiveStepSupportRelease(before.supportReleaseCm,part==2?1:-1);
+                if(!saveVrLiveSettings()){s.vrLiveSettings=before;m.message="Could not save auto release distance.";}
+                else kharvox::queueMenuSaveCue(s.configSaveCues,true,true,GetTickCount64());
+            }
+        }
         else if(setting.mod==RadialMod::Stats){
             if(setting.action==5){
                 const auto before=s.vrLiveSettings;

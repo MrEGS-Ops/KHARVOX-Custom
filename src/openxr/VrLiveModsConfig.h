@@ -134,6 +134,7 @@ struct VrLiveSettings {
     float crouchStandDelta{0.f};
     float crouchLoweredDelta{-0.56f};
     bool crouchStandSaved{},crouchLoweredSaved{};
+    int supportReleaseCm{20}; // outward extra distance, 0 = disabled
     bool gaussRequireTwoHandFire{true}; // Gauss trigger needs BOTH physical Grips and an acquired support point
     int gloryKillHz{40}; // KILLTIME factory default; 0 in legacy saves still inherits launcher Hz
     float smoothTurnSpeedDegreesPerSec{0.f}; // 0 inherits the desktop launcher speed
@@ -306,7 +307,11 @@ inline void vrLiveResetGunslingerPositions(VrLiveSettings& s) noexcept {
     s.wheelShift=kVrLiveFactoryWheelShifts;
     s.gunslingerDiscDiameterCm=50;
 }
+inline int vrLiveStepSupportRelease(int cm,int direction) noexcept {
+    return std::clamp(cm+(direction<0?-5:5),0,60);
+}
 inline bool vrLiveValidSettings(const VrLiveSettings& s) {
+    if(s.supportReleaseCm<0||s.supportReleaseCm>60||s.supportReleaseCm%5)return false;
     if(s.gunslingerDiscDiameterCm<30||s.gunslingerDiscDiameterCm>64)return false;
     for(int value:s.enabledOverrides)if(value < -1||value > 1)return false;
     if(!statsPositionValid(s.deathCounterCorner))return false;
@@ -564,6 +569,8 @@ inline bool vrLiveLoad(const std::string& path,VrLiveSettings& out){
             if(count==5)next.enabledOverrides[5]=-1; // preserve legacy desktop PAINSAW selection
         }else if(name=="gunslinger_disc_cm"){
             std::string extra;if(!(row>>next.gunslingerDiscDiameterCm)||(row>>extra))return false;
+        }else if(name=="support_release_cm"){
+            std::string extra;if(!(row>>next.supportReleaseCm)||(row>>extra))return false;
         }else if(name=="gauss_two_hand_fire"){
             int required{};std::string extra;
             if(!(row>>required)||(required!=0&&required!=1)||(row>>extra))return false;
@@ -687,6 +694,7 @@ inline bool vrLiveSave(const std::string& path,const VrLiveSettings& s){
        <<"level_deaths_position "<<s.levelDisplayPosition[2]<<'\n';
     for(int i=0;i<5;++i)out<<"kill_display "<<i<<' '<<(s.killDisplayEnabled[i]?1:0)<<' '<<s.killDisplayPosition[i]<<'\n';
     out<<"gunslinger_disc_cm "<<s.gunslingerDiscDiameterCm<<'\n';
+    out<<"support_release_cm "<<s.supportReleaseCm<<'\n';
     out<<"punch_ring "<<s.punchRingRadius<<'\n';
     for(int hand=0;hand<2;++hand)if(s.punchProfiles[hand].calibrated)
         for(int i=0;i<punchTargetCount;++i){

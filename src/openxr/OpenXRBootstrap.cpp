@@ -421,6 +421,7 @@ struct State {
     bool weapon6Dof{},weaponCalibrated{},weaponGameplayActivated{},weaponPoseSubmitted{},weaponTrackingHeld{};WeaponPose weaponBaseline{};
     bool laserSightEnabled{};
     bool twoHandEnabled{},twoHandCalibrationMode{},twoHandLatched{},supportGripPressed{},virtualGunstockEnabled{};
+    bool supportGripAutoReleaseBlocked{}; // wait for physical Grip release
     kharvox::BackWeaponState backWeaponState{};
     kharvox::BackWeaponKind favoriteBackWeapon{kharvox::BackWeaponKind::CombatShotgun};
     kharvox::BackWeaponPulse backWeaponPulse{kharvox::BackWeaponPulse::None};
@@ -2499,7 +2500,7 @@ void selectPhysicalWeaponHand(bool left,const char* action){
     s.primaryVisualLocked=false;
     s.equipmentGrip.cancel();
     s.secondaryFireGripPressed=false;
-    s.supportGripPressed=false;
+    s.supportGripPressed=false;s.supportGripAutoReleaseBlocked=false;
     s.interactionProfilesDirty=true;
     s.interactionProfilesKnown=false;
     log(std::string("[WEAPON-HAND] ")+action+" -> "
@@ -2638,8 +2639,12 @@ void setWeaponCvars(float x,float y,float z,float pitch,float yaw,float roll){
     *doomFloat(0x5BAA6E4)=x;*doomFloat(0x5BAA784)=y;*doomFloat(0x5BAA824)=z;
     *doomFloat(0x5BAA8C4)=pitch;*doomFloat(0x5BAA964)=yaw;*doomFloat(0x5BAAA04)=roll;
 }
+bool weaponSupportOwnedByProp(){
+    KharvoxObjectGripFeedback attachment{};
+    return s.objectGripWasHeld||s.objectGripCalibrating||KharvoxCameraReadObjectGrip(attachment);
+}
 bool supportGripInCaptureRange(){
-    if(!s.twoHandEnabled)return false;
+    if(!s.twoHandEnabled||s.supportGripAutoReleaseBlocked||weaponSupportOwnedByProp())return false;
     const auto* calibration=twoHandCalibrationFor(KharvoxWeaponCurrentKind());
     if(!calibration||!calibration->valid)return false;
     const auto& primary=weaponAimTrackingController();
@@ -2843,6 +2848,9 @@ void updateWeapon6Dof(){
     const bool testingSupport=menu.mode==kharvox::VrHandMenuMode::Calibrating
         &&menu.supportPreviewHeld&&menu.previewValid&&menu.rightHand==s.weaponHandLeft
         &&menu.calibratingWeaponLeft==s.weaponHandLeft&&kind==KharvoxWeaponKindFromKey(menu.weapon());
+    const bool propOwnsSupport=weaponSupportOwnedByProp();
+    if(!s.supportGripPressed)s.supportGripAutoReleaseBlocked=false;
+    else if(propOwnsSupport)s.supportGripAutoReleaseBlocked=true;
     if(s.twoHandEnabled||testingSupport){
         if(s.twoHandLatched&&s.twoHandLatchedWeapon!=kind){
             log(std::string("[TWO-HAND] support released after weapon change from ")
@@ -2868,7 +2876,7 @@ void updateWeapon6Dof(){
             writeTwoHandStatus(s.twoHandCalibrationMode
                 ?std::string("CALIBRATION: hold ")+weaponKindName(kind)+" with both hands and press "+weaponTriggerName()+" to capture"
                 :std::string(weaponKindName(kind))+": calibration required — select it in Calibration mode in the launcher");
-        }else if(!s.supportGripPressed){
+        }else if(!s.supportGripPressed||propOwnsSupport||s.supportGripAutoReleaseBlocked){
             if(s.twoHandLatched)log(std::string("[TWO-HAND] ")+KharvoxWeaponKindKey(kind)+" support grip released");
             s.twoHandLatched=false;
             s.twoHandLatchedWeapon=KharvoxWeaponKind::Unknown;
@@ -2985,6 +2993,22 @@ void updateWeapon6Dof(){
                                 current.orientation,subtractGrip,addGrip,
                                 rotateGripVector,invertGrip);
                 }
+                // Compare actual GRIP-to-GRIP span against this weapon's
+                // current calibrated span, including heavy alternate blending.
+                const float actualSpan=vectorLength(subtractVector(supportGrip.position,primaryHandAnchorBody));
+                const float expectedSpan=controllerFixedHandAnchor?vectorLength(solverCalibration.supportPosition):
+                    vectorLength(subtractVector(addVector(gunPivotAt(current.orientation),rotateVector(current.orientation,activeCalibration.supportPosition)),primaryHandAnchorBody));
+                if(!testingSupport&&!s.twoHandCalibrationMode&&menu.mode==kharvox::VrHandMenuMode::Closed
+                    &&primaryHandAnchorController.valid&&primaryHandAnchorController.positionTracked&&supportController.positionTracked
+                    &&!handoff.transition&&kharvox::weaponpose::supportGripPullApart(actualSpan,expectedSpan,s.vrLiveSettings.supportReleaseCm)){
+                    s.twoHandLatched=false;s.twoHandLatchedWeapon=KharvoxWeaponKind::Unknown;
+                    s.supportGripAutoReleaseBlocked=true;
+                    log(std::string("[TWO-HAND] automatic pull-apart release ")+KharvoxWeaponKindKey(kind)
+                        +" actual_m="+std::to_string(actualSpan)+" expected_m="+std::to_string(expectedSpan)
+                        +" allowance_cm="+std::to_string(s.vrLiveSettings.supportReleaseCm));
+                    writeTwoHandStatus("Support auto released; release Grip before reattaching");
+                }
+                if(s.twoHandLatched){
                 const bool useVirtualGunstock=s.virtualGunstockEnabled
                     &&!s.customMods.offHandGripCapture
                     &&activeCalibration.aimMode==TwoHandAimMode::Barrel
@@ -3012,6 +3036,7 @@ void updateWeapon6Dof(){
                     +": TWO-HAND ACTIVE — "+(useVirtualGunstock?"virtual stock / ":"")
                     +twoHandModeName(activeCalibration.aimMode)
                     +" alignment; support hand steers gun");
+                }
             }else{
                 writeTwoHandStatus(std::string(weaponKindName(kind))+": "+supportHandName()+" grip held, move support hand onto its calibrated grab point");
             }
@@ -4472,7 +4497,7 @@ void updateGameplayActions(XrTime displayTime){
             ?kharvox::GripControllerProfile::ValveIndex
             :kharvox::GripControllerProfile::Default);
     if(!secondaryFireGripDown)s.wheelWeaponGripSuppressedUntilRelease=false;
-    if(!supportGripDown)s.wheelSupportGripSuppressedUntilRelease=false;
+    if(!supportGripDown){s.wheelSupportGripSuppressedUntilRelease=false;s.supportGripAutoReleaseBlocked=false;}
     const bool cycleEquipment=s.equipmentGrip.update(supportGripDown,
         gameplay&&!objectGripCalibrationOwnsInput
             &&!s.behindHeadWheelActive

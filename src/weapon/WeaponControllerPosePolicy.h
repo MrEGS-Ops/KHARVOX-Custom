@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 
 namespace kharvox::weaponpose {
 
@@ -21,6 +22,13 @@ inline constexpr bool twoHandGameplaySteeringActive(
     bool supportTracked,bool holstered,bool calibrating) noexcept {
     return enabled&&latched&&sameWeapon&&supportGripHeld&&supportTracked
         &&!holstered&&!calibrating;
+}
+
+// Release only for outward physical hand separation, not ordinary two-hand
+// steering angles. The calibrated grip span varies with weapon and mode.
+inline bool supportGripPullApart(float actualSpan,float calibratedSpan,int extraCm) noexcept {
+    return extraCm>0&&extraCm<=60&&std::isfinite(actualSpan)&&std::isfinite(calibratedSpan)
+        &&calibratedSpan>=0.f&&actualSpan>calibratedSpan+float(extraCm)*.01f;
 }
 
 // Single-hand laser fallback, not a blanket override of solved two-hand aim.

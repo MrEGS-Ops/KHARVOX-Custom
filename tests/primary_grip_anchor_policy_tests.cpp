@@ -36,6 +36,14 @@ static bool sameOrientation(Quat a,Quat b){
 }
 
 int main(){
+    using kharvox::weaponpose::supportGripPullApart;
+    assert(!supportGripPullApart(.45f,.35f,20));
+    assert(supportGripPullApart(.56f,.35f,20));
+    assert(!supportGripPullApart(.8f,.65f,20)); // longer gun, same allowance
+    assert(supportGripPullApart(.86f,.65f,20));
+    assert(!supportGripPullApart(1.f,.35f,0));
+    assert(!supportGripPullApart(.1f,.35f,20));
+    assert(!supportGripPullApart(.9f,.35f,65));
     // Physical controller laser is OpenXR AIM, never the tilted GRIP.
     // Grip may differ by 45 degrees but native gun must use the AIM pose.
     struct TrackedPose {bool valid;int source;};
