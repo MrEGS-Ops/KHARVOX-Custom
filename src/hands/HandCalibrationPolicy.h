@@ -53,6 +53,32 @@ inline FistGrabRay fistGrabRayFromMesh(const std::vector<std::array<float,3>>& g
     ray.meshAligned=true;return ray;
 }
 
+// Landmark estimated on the central knuckle ridge of the shipped static
+// fist meshes, in baked node coordinates. Both mesh and ray use the exact
+// same wrist transform. Asset-forward is not the controller's -Z axis.
+inline std::array<float,3> fistKnuckleLandmark(bool left) noexcept {
+    return {.110571f,.188427f,left?.040322f:-.040322f};
+}
+inline std::array<float,3> fistKnuckleForward(bool left) noexcept {
+    return {-.025997f,.999659f,left?-.002645f:.002645f};
+}
+inline FistGrabRay transformFistKnuckleRay(bool left,const float* m) noexcept {
+    FistGrabRay ray{};auto p=fistKnuckleLandmark(left);auto d=fistKnuckleForward(left);
+    for(int i=0;i<3;++i){
+        ray.origin[i]=m[i]*p[0]+m[4+i]*p[1]+m[8+i]*p[2]+m[12+i];
+        ray.direction[i]=m[i]*d[0]+m[4+i]*d[1]+m[8+i]*d[2];
+    }
+    const auto& a=ray.direction;
+    const float n=std::sqrt(a[0]*a[0]+a[1]*a[1]+a[2]*a[2]);
+    if(!std::isfinite(n)||n<.00001f)return {};
+    for(int i=0;i<3;++i){
+        if(!std::isfinite(ray.origin[i]))return {};
+        ray.direction[i]/=n;
+        ray.origin[i]+=.002f*ray.direction[i];
+    }
+    ray.meshAligned=true;return ray;
+}
+
 enum class CalibrationMode { None, Rotation, Position };
 
 // High-bit edge tracking, not GetAsyncKeyState's shared/consumable low bit.

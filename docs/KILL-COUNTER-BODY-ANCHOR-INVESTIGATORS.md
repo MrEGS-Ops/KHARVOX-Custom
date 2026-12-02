@@ -26,3 +26,6 @@ Only kick-first Dynamic Surface Offset remains selectable. Old persistent prefer
 ## Validation
 
 Headset testing required. Run guides individually; RECORD / NEXT records observations, SKIP indicates no test. Check logs for [KILL-COUNTER] and [BODY-ANCHOR]. Do not interpret readable memory as validated kill attribution.
+
+## Headshot follow-up (December 2)
+The existing DEV Kill Counter guide now runs four targeted trials: one body kill, one non-fatal head hit, and two individual fatal headshot kills. It snapshots only signature-gated local slot 0 data through the already observed kill bucket region (0x3da0 bytes), logs changed aligned 32-bit fields, and intersects zero-delta controls with +1 fatal trials. Candidate offsets are decimal and not a verified native headshot field; fields outside this range are not tested. No production counter or fake HUD value is introduced.

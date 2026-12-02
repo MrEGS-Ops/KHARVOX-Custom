@@ -993,9 +993,14 @@ bool HandRenderer::fistGrabRay(bool left,std::array<float,3>& origin,std::array<
         ||!std::equal(cal.rotationDegrees,cal.rotationDegrees+3,cache.calibration.rotationDegrees)){
         const auto local=multiply(translation(cal.position[0],cal.position[1],cal.position[2]),
             multiply(rotationDegrees(cal.rotationDegrees),scaleAxes(mirror?-cal.scale:cal.scale,cal.scale,cal.scale)));
-        auto points=asset.fistVertices;
-        for(auto& point:points)transformPosition(local.m,point.data());
-        cache.ray=fistGrabRayFromMesh(points);cache.calibration=cal;cache.mirrored=mirror;cache.sampled=true;
+        if(asset.filename=="DOOM_LEFT_HAND_FIST.glb"||asset.filename=="DOOM_RIGHT_HAND_FIST.glb")
+            cache.ray=transformFistKnuckleRay(asset.filename=="DOOM_LEFT_HAND_FIST.glb",local.m);
+        else{
+            auto points=asset.fistVertices;
+            for(auto& point:points)transformPosition(local.m,point.data());
+            cache.ray=fistGrabRayFromMesh(points);
+        }
+        cache.calibration=cal;cache.mirrored=mirror;cache.sampled=true;
     }
     if(!cache.ray.meshAligned)return false;
     origin=cache.ray.origin;direction=cache.ray.direction;return true;

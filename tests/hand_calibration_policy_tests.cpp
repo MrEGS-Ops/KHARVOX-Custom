@@ -85,5 +85,16 @@ int main() {
     ray=fistGrabRayFromMesh(fist);
     assert(ray.meshAligned&&std::abs(ray.origin[0]-.025f)<.0001f&&std::abs(ray.origin[1]+.01f)<.0001f);
     assert(!fistGrabRayFromMesh({}).meshAligned);
+    const float wrist[16]{1,0,0,0, 0,0,-1,0, 0,1,0,0, .01f,.02f,.03f,1};
+    const auto landmark=fistKnuckleLandmark(true);
+    auto authored=transformFistKnuckleRay(true,wrist);
+    assert(authored.meshAligned&&authored.direction[2]<-.99f);
+    assert(std::abs(authored.origin[0]-(landmark[0]+.01f))<.003f);
+    assert(std::abs(authored.origin[1]-(landmark[2]+.02f))<.003f);
+    assert(std::abs(authored.origin[2]-(.03f-landmark[1]))<.003f);
+    const float identityMatrix[16]{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+    auto l=transformFistKnuckleRay(true,identityMatrix),r=transformFistKnuckleRay(false,identityMatrix);
+    assert(l.meshAligned&&r.meshAligned&&l.direction[1]>.99f&&r.direction[1]>.99f);
+    assert(std::abs(l.origin[2]+r.origin[2])<.0001f);
     return 0;
 }

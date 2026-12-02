@@ -177,7 +177,7 @@ VrLiveModOverview vrDevOptionOverview(kharvox::VrMenuDevOption option){
             "Read-only comparison tests."}}};
         case D::GrappleAnchor:return {{{"Kick a movable prop, then hold Grip.","Fixed 2 metre reach; no automatic melee.","Optional grab laser for alignment.","Surface contact remains estimated.","Other grab variants retired from DEV.","Native research remains separate."}}};
         case D::MissionRestartResearch:return {{{"Arm in a playable mission with no active run.","Close DEV and use native Restart Mission.","Same-mission transition and readiness logged.","Real countdown and timer tested automatically.","Diagnostic run discarded; PBs untouched.","Check outcome here or in session log."}}};
-        case D::KillCounterResearch:return {{{"Read-only native kill-stat candidates.","Weapon, glory, chainsaw, barrel and multi-kills.","Check attribution, despawn and reload.","Candidate totals logged; not a production HUD.","NEXT records an observation, not a pass.","Close DEV to begin."}}};
+        case D::KillCounterResearch:return {{{"Headshot-only native metrics investigation.","Body kill, nonfatal head hit, two fatal headshots.","Wait for READY before each action.","RECORD each action; RETRY if extra kills.","Candidate offsets logged; not a production HUD.","Close DEV to begin."}}};
         case D::BodyAnchorResearch:return {{{"Live zone rings and heading diagram.","Guided movement or free-play stress test.","Compare A original / B rigid / C adaptive.","Torso is estimated, not physically tracked.","Temporary modes; original offsets retained.","Close DEV to begin."}}};
         case D::Experimental:return {{{
             "Enable read-only native object observation.",
