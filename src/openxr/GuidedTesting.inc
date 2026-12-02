@@ -121,7 +121,13 @@ unsigned guidedEnabledMask(){
 void guidedBeginStep(const KharvoxGuidedEvidence& e,unsigned long long now){
     auto& g=guidedRun;
     g.headshotIdentity=0;
-    if(g.id==17&&g.step==0){g.headshotCandidates.fill(true);g.headshotRecordedMask=0;}
+    if(g.id==17&&g.step==0){
+        // Dec 2: both fatal headshots incremented these two adjacent words;
+        // both control traces left them unchanged. Not yet a verified counter.
+        g.headshotCandidates.fill(false);for(unsigned offset:{15528u,15532u})g.headshotCandidates[offset/4]=true;
+        g.headshotRecordedMask=0;
+        log("[GUIDED-TEST] [HEADSHOT] prior candidate offsets=15528 15532; revalidate controls and fatal headshots");
+    }
     g.observed=false;g.lastSample=0;g.baselineReady=false;g.sampleValid=false;g.generationChanged=false;g.killChanged=false;g.killDecrease=false;g.stableMs=0;g.killValid={};g.killData={};g.bodyReferenceValid=false;g.bodyPhase=0;g.bodyEventAt=0;g.angleHoldAt=0;g.angleInside=false;g.sampleAt=0;g.bodyPeak=g.bodyMaxSpeed=g.bodyMaxError=g.bodyMaxDisplacement=0;g.bodyDelayMs=-1.f;g.detail.clear();g.calibrationBase=s.vrHandMenu.anchorCalibrationEvents;g.hipBase=s.vrHandMenu.anchorHipEvents;g.wheelBase=s.vrHandMenu.anchorWheelEvents;g.stepStart=now;g.elapsed=0;g.lastTick=now;g.releaseBase=e.releaseCount;g.horizontalBase=e.horizontalMotion;g.verticalBase=e.verticalMotion;
     if(g.id>=5&&g.id<17){const unsigned group=(g.id-5)%6;g.evidenceBase=e.collect[group];}
 }
