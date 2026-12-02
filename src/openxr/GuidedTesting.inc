@@ -43,8 +43,12 @@ GuidedRun guidedRun{};
 // guidedPlan and the native research routing contract.
 struct GuidedResearchEntry {unsigned id;bool outstanding;};
 constexpr GuidedResearchEntry guidedResearchRegistry[]={
-    {5,true},{6,true},{7,true},{8,true},{9,true},{10,true},
-    {14,true},{17,true},{18,true}
+    // Dec 2 owner session: all steps in groups 5-10 and 14 recorded
+    // evidence on the first pass. A second pass skipped these same groups.
+    // Retire from the automatic queue, not the manual diagnostic tools;
+    // evidence capture does not imply native behavior has been validated.
+    {5,false},{6,false},{7,false},{8,false},{9,false},{10,false},
+    {14,false},{17,true},{18,true}
 };
 constexpr unsigned guidedOutstandingMask(){
     unsigned mask=0;for(const auto& entry:guidedResearchRegistry)
