@@ -73,7 +73,7 @@ int main(){
         assert(!vrLiveUpdateZone(zone,at({.321f,0,0}),c));
         assert(!zone.inside);
         assert(vrLiveUpdateZone(zone,at({0,0,.339f}),c));
-        assert(std::abs(zone.axialOffset-.339f)<.00001f);
+        assert(std::abs(zone.entryOffset.z-.339f)<.00001f);
         assert(vrLiveUpdateZone(zone,at({0,0,.658f}),c));
         assert(vrLiveUpdateZone(zone,at({0,0,.10f}),c));
         assert(!vrLiveUpdateZone(zone,at({0,0,.018f}),c));
@@ -82,7 +82,10 @@ int main(){
         assert(!vrLiveUpdateZone(zone,at({0,0,-.04f}),c));
         assert(vrLiveUpdateZone(zone,at({.31f,0,-.02f}),c,true,64));
         assert(vrLiveUpdateZone(zone,at({.31f,0,-.02f}),c,true,64)); // no transition flicker
-        assert(!vrLiveUpdateZone(zone,at({.31f,0,.10f}),c)); // true sphere, not cylinder
+        assert(vrLiveUpdateZone(zone,at({.31f,0,.10f}),c)); // remains near entry
+        assert(std::abs(zone.entryOffset.x-.31f)<.00001f);
+        assert(vrLiveUpdateZone(zone,at({.31f,.319f,-.02f}),c));
+        assert(!vrLiveUpdateZone(zone,at({.31f,.321f,-.02f}),c)); // fixed 64 cm sphere
         assert(!vrLiveUpdateZone(zone,at({0,0,0}),c,false));
         assert(!zone.inside&&!zone.waitForEntryClear);
         assert(vrLiveUpdateZone(zone,at({0,0,0}),c));

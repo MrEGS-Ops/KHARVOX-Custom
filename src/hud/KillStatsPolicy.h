@@ -12,6 +12,10 @@ struct KillStats {
     std::uintptr_t identity{};
     std::uint64_t generation{},current{},highWater{},rollbackFrom{},observedDeaths{},session{},campaign{},lifetime{},streak{},streakStarted{},lastKill{},lastPoll{},lastSave{};
 };
+// Shared value for the live HUD and end-of-level snapshot.
+inline std::uint64_t levelHudKillValue(const KillStats& s,bool ranked,std::uint64_t baseline){
+    return ranked?(s.session>=baseline?s.session-baseline:0):(s.awaitingRollback?s.rollbackFrom:s.current);
+}
 inline void clearKillStreak(KillStats& s){s.streak=s.streakStarted=s.lastKill=0;}
 inline void invalidateKillStats(KillStats& s){s.valid=s.baseline=false;clearKillStreak(s);}
 inline void observeKillDeaths(KillStats& s,std::uint64_t deaths){

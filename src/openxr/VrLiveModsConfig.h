@@ -327,7 +327,7 @@ inline bool vrLiveZoneInside(VrLivePoint p,VrLivePoint c,bool expanded,
 }
 struct VrLiveZoneLatch {
     bool inside{},waitForEntryClear{};
-    float axialOffset{};
+    VrLivePoint entryOffset{};
 };
 inline bool vrLiveUpdateZone(VrLiveZoneLatch& state,VrLivePoint p,VrLivePoint c,
                             bool tracked=true,int diameterCm=50) noexcept {
@@ -337,7 +337,7 @@ inline bool vrLiveUpdateZone(VrLiveZoneLatch& state,VrLivePoint p,VrLivePoint c,
     }
     const bool entry=vrLiveZoneInside(p,c,false,0.f,diameterCm);
     if(state.inside){
-        if(vrLiveZoneInside(p,c,true,state.axialOffset))return true;
+        if(vrLiveZoneInside(p,vrLiveShiftedPoint(c,state.entryOffset),true))return true;
         state={};
         // Sphere and cylinder are not nested. Do not reopen immediately if
         // the exit point is still inside the entry cylinder.
@@ -349,10 +349,10 @@ inline bool vrLiveUpdateZone(VrLiveZoneLatch& state,VrLivePoint p,VrLivePoint c,
         return false;
     }
     if(!entry)return false;
-    // Freeze only the depth at entry; preserve calibrated lateral/vertical
-    // centre. Even a rear or rim entry starts inside the retention sphere.
+    // Freeze the full hand entry offset in zone-local coordinates.
+    // It follows the anchor, never the moving hand, until exit.
     state.inside=true;
-    state.axialOffset=p.z-c.z;
+    state.entryOffset={p.x-c.x,p.y-c.y,p.z-c.z};
     return true;
 }
 inline bool vrLiveHipInside(VrLivePoint p,bool expanded,VrLivePoint shift){

@@ -491,6 +491,7 @@ struct State {
     kharvox::CampaignRunTime sessionRunTime{}; // never persisted, fresh at process launch
     kharvox::LevelProgress levelProgress{};
     std::uint64_t levelRecordStartGeneration{},levelRecordKillBaseline{},levelStartNoticeMs{};
+    std::uint32_t lastLiveLevelKills{kharvox::kLevelKillsUnknown},lastRankedLevelKills{kharvox::kLevelKillsUnknown};
     std::uint64_t levelCountdownStartedMs{},levelCountdownGeneration{},levelCountdownDeaths{};
     int levelCountdownLastCue{},levelCountdownMission{-1};
     unsigned restartTrialPhase{}; // 1 wait for restart, 2 diagnostic countdown/run
@@ -3556,6 +3557,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
             log("[LEVEL-STATS] independent live level HUD reset at main menu");
         progress=kharvox::LevelProgress{};
         live=kharvox::LevelLiveStats{};
+        s.lastLiveLevelKills=s.lastRankedLevelKills=kharvox::kLevelKillsUnknown;
         s.observedSessionDeaths=deaths;
         return;
     }
@@ -3573,6 +3575,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
             if(kharvox::levelProgressStartAttempt(progress,key,now)){
                 s.levelRecordStartGeneration=generation;
                 s.levelRecordKillBaseline=s.killStats.session;
+                s.lastRankedLevelKills=s.killStats.valid?0u:kharvox::kLevelKillsUnknown;
                 s.observedSessionDeaths=deaths;
                 s.levelStartNoticeMs=now;
                 kharvox::queueLevelRunCue(s.levelRunCues,true,now);
@@ -3590,15 +3593,23 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
     }
     // Live counters collect even while both HUD toggles are hidden. Starting
     // them never chooses a mission, arms a record or modifies saved PBs.
-    if(!live.started&&levelPlayable)
+    if(!live.started&&levelPlayable){
         kharvox::levelLiveStart(live,now,deaths);
+        s.lastLiveLevelKills=kharvox::kLevelKillsUnknown;
+    }
     if(kharvox::levelLiveNextLevelReady(live,levelPlayable,completedMenu,
         generation)){
         kharvox::levelLiveStart(live,now,deaths);
+        s.lastLiveLevelKills=kharvox::kLevelKillsUnknown;
+        s.lastRankedLevelKills=kharvox::kLevelKillsUnknown;
         log("[LEVEL-STATS] new completed-to-next-level transition; live timer/deaths reset");
     }
     kharvox::levelLiveObserveDeaths(live,deaths);
     kharvox::levelLiveAdvance(live,nativePause,now);
+    if(levelPlayable&&!completedMenu&&s.killStats.valid){
+        s.lastLiveLevelKills=static_cast<std::uint32_t>(std::min<std::uint64_t>(1000000000ULL,kharvox::levelHudKillValue(s.killStats,false,0)));
+        if(progress.armed)s.lastRankedLevelKills=static_cast<std::uint32_t>(std::min<std::uint64_t>(1000000000ULL,kharvox::levelHudKillValue(s.killStats,true,s.levelRecordKillBaseline)));
+    }
     const bool summaryEdge=completedMenu&&!live.endMenuWasVisible&&live.started;
     kharvox::levelLiveObserveEndMenu(live,completedMenu,generation);
     if(progress.armed&&!progress.completed&&deaths>s.observedSessionDeaths){
@@ -3626,7 +3637,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
         const auto date=std::uint32_t(local.wYear)*10000u
             +std::uint32_t(local.wMonth)*100u+std::uint32_t(local.wDay);
         const bool ranked=kharvox::levelProgressComplete(
-            progress,s.levelRecords,now,date,kharvox::kLevelKillsUnknown); // Native attribution pending validation.
+            progress,s.levelRecords,now,date,s.lastRankedLevelKills);
         // Publish once on the completion edge. Never refresh this timestamp
         // while a completed record remains in memory or the menu stays open.
         s.levelResultNoticeStartedAtMs.store(
@@ -3648,8 +3659,9 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
         auto& ls=s.levelSummary;ls={};ls.tracked=progress.completed&&progress.endMenuWasVisible==false;
         ls.timeMs=ls.tracked?progress.completedTimeMs:live.time.elapsedMs;
         ls.deaths=ls.tracked?progress.completedDeaths:live.deaths;
-        // Show the native candidate only in the live HUD until attribution is proven.
-        ls.kills=ls.tracked?progress.completedKills:kharvox::kLevelKillsUnknown;
+        // Freeze the last valid playable HUD value across native results transitions.
+        ls.kills=ls.tracked?progress.completedKills:s.lastLiveLevelKills;
+        log("[LEVEL-STATS] summary kills="+(ls.kills==kharvox::kLevelKillsUnknown?std::string("unknown"):std::to_string(ls.kills)));
         if(ls.tracked){ls.missionKey=progress.verifiedMapKey;ls.timeBest=progress.bestUpdated;ls.deathsBest=progress.deathsBestUpdated;ls.killsBest=progress.killsBestUpdated;}
         s.levelResultNoticeStartedAtMs.store(now,std::memory_order_release);
     }
@@ -10511,10 +10523,10 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
             marker.subImage.swapchain=gunslingerZonePreview.handle;
             const auto tile=static_cast<int32_t>(gunslingerZonePreview.width);
             marker.subImage.imageRect={{0,sphere||ring<2?0:tile},{tile,tile}};
-            const float axialOffset=sphere?latch.axialOffset:(
+            const float axialOffset=sphere?latch.entryOffset.z:(
                 ring==0?kharvox::vrLiveZoneRearDepth():
                 ring==1?-kharvox::vrLiveZoneForwardDepth():kharvox::vrLiveZoneAxialCenter());
-            marker.pose.position=addVector(centerWorld,rotateVector(zoneRotation,{0.f,0.f,axialOffset}));
+            marker.pose.position=addVector(centerWorld,rotateVector(zoneRotation,{sphere?(right?latch.entryOffset.x:-latch.entryOffset.x):0.f,sphere?latch.entryOffset.y:0.f,axialOffset}));
             marker.pose.orientation=multiply(zoneRotation,orientations[sphere&&ring>0?ring+1:ring]);
             marker.size=sphere?XrExtent2Df{diameter*rimScale,diameter*rimScale}:sizes[ring];
         }
