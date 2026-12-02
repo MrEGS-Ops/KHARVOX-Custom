@@ -861,7 +861,17 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
             updateVrLiveZoneDraft();
             const bool crouch=m.liveCapture==kharvox::VrLiveCapture::CrouchStanding
                 ||m.liveCapture==kharvox::VrLiveCapture::CrouchLowered;
-            if(crouch&&m.crouchAwaitRelease){
+            int resize=0;
+            if(kharvox::vrLiveIsGunslingerCapture(m.liveCapture)){
+                vrMenuRayTarget(m.cursorX,m.cursorY,displayTime);
+                resize=kharvox::holsterDiscAction(m.cursorX,m.cursorY);
+            }
+            if(triggerEdge&&resize&&!m.gunslingerZoneMoving){
+                const int old=s.vrLiveSettings.gunslingerDiscDiameterCm;
+                s.vrLiveSettings.gunslingerDiscDiameterCm=kharvox::vrLiveDiscStep(old,resize);
+                if(!saveVrLiveSettings())s.vrLiveSettings.gunslingerDiscDiameterCm=old;
+                else{m.gunslingerZonePreviewCue={};m.message="Entry disc: "+std::to_string(s.vrLiveSettings.gunslingerDiscDiameterCm)+" cm";}
+            }else if(crouch&&m.crouchAwaitRelease){
                 if(!rightTrigger&&!menuA)m.crouchAwaitRelease=false;
             }else if(m.combinedHolster&&aEdge)advanceCombinedHolster();
             else if((kharvox::vrLiveZoneSaveLeft(m.liveCapture)?leftTriggerEdge:triggerEdge)||(crouch&&aEdge))captureVrLivePosition();

@@ -444,7 +444,7 @@ void updateVrLiveZoneDraft(){
     if(kharvox::vrLiveUpdateZoneDraft(m.gunslingerZoneDraft,
         gripHeld,true,point,target))m.gunslingerZoneDraftValid=true;
     const bool entered=kharvox::vrLiveZonePreviewEnter(m.gunslingerZonePreviewCue,target,
-        m.gunslingerZoneDraft,point,gripHeld,m.gunslingerZoneDraftValid);
+        m.gunslingerZoneDraft,point,gripHeld,m.gunslingerZoneDraftValid,s.vrLiveSettings.gunslingerDiscDiameterCm);
     if(entered){
         kharvox::queuePhysicalZoneEntryCue(s.handZoneCues[right?1:0],
             GetTickCount64());

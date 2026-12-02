@@ -1492,8 +1492,15 @@ void paintVrHandMenu() {
         const bool rightZone=m.liveCapture==kharvox::VrLiveCapture::HipRight||m.liveCapture==kharvox::VrLiveCapture::WheelRight;
         const bool hip=m.liveCapture==kharvox::VrLiveCapture::HipRight||m.liveCapture==kharvox::VrLiveCapture::HipLeft;
         const std::string heading=object?"OBJECT GRIP / "+s.objectGripName:zone?std::string("HOLSTER CALIBRATOR / ")+(rightZone?"RIGHT ":"LEFT ")+(hip?"HIP HOLSTER":"WEAPON WHEEL"):crouch?"PHYSICAL CROUCH":std::string("WEAPON GRIP / ")+m.weapon()+" / "+(m.rightHand?"RIGHT ":"LEFT ")+(primary?"PRIMARY":"SUPPORT");
-        wrap(guideX+14,top+8,guideW-28,38,heading,RGB(84,233,214));
+        wrap(guideX+14,top+8,zone?445:guideW-28,38,heading,RGB(84,233,214));
         if(zone){
+            const int y=kharvox::discButtonY;
+            const int minus=kharvox::discButtonX,plus=kharvox::discPlusX;
+            const int hover=kharvox::holsterDiscAction(m.cursorX,m.cursorY);
+            fill(minus,y,kharvox::discButtonW,kharvox::discButtonH,hover==-1?RGB(52,83,99):RGB(39,49,63));
+            fill(plus,y,kharvox::discButtonW,kharvox::discButtonH,hover==1?RGB(52,83,99):RGB(39,49,63));
+            write(minus+12,y+3,"-",white);write(plus+10,y+3,"+",white);
+            write(minus+43,y+3,std::to_string(s.vrLiveSettings.gunslingerDiscDiameterCm)+" cm",RGB(84,233,214));
             // Alignment indicator in the guide: moving dot represents yaw/pitch
             // error, not a head-locked target pretending to track world direction.
             const int cx=guideX+guideW-65,cy=top+68;
@@ -1524,7 +1531,7 @@ void paintVrHandMenu() {
     // Render the same right-controller pointer on BOTH the main mods page
     // and weapon calibration page. Hit testing already supports both.
     if(!disconnectView&&!firstTimeSetupView&&!gameplayWelcomeView
-       &&!statsLiveView&&!guideView&&!gunslingerView&&!resultView&&(!calibrationView||weaponGuide)
+       &&!statsLiveView&&!guideView&&!gunslingerView&&!resultView&&(!calibrationView||weaponGuide||kharvox::vrLiveIsGunslingerCapture(m.liveCapture))
        &&m.cursorX>=0&&m.cursorY>=0
        &&m.cursorX<vrMenuW&&m.cursorY<vrMenuH){
         HBRUSH marker=CreateSolidBrush(RGB(97,255,234));

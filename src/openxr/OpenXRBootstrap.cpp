@@ -4274,8 +4274,8 @@ void updateGameplayActions(XrTime displayTime){
             const auto point=gunslingerHandPoint(controller,side==0);
             const auto center=kharvox::vrLiveZoneCenter(gunslingerPositionSettings(),
                 side==0?kharvox::VrLiveCapture::WheelRight:kharvox::VrLiveCapture::WheelLeft);
-            const bool inside=kharvox::vrLiveUpdateZone(zone,point,center);
-            wheelEntry[side]=inside&&kharvox::vrLiveZoneInside(point,center,false);
+            const bool inside=kharvox::vrLiveUpdateZone(zone,point,center,true,s.vrLiveSettings.gunslingerDiscDiameterCm);
+            wheelEntry[side]=inside&&kharvox::vrLiveZoneInside(point,center,false,0.f,s.vrLiveSettings.gunslingerDiscDiameterCm);
             return inside;
         };
         // Independent zone-entry cues for BOTH hands. Wheel-side indices
@@ -4585,7 +4585,7 @@ void updateGameplayActions(XrTime displayTime){
                 const auto p=gunslingerHandPoint(hand,side==0);
                 const auto center=kharvox::vrLiveZoneCenter(gunslingerPositionSettings(),
                     side==0?kharvox::VrLiveCapture::HipRight:kharvox::VrLiveCapture::HipLeft);
-                inside=kharvox::vrLiveUpdateZone(s.hipZoneLatch[side],p,center);
+                inside=kharvox::vrLiveUpdateZone(s.hipZoneLatch[side],p,center,true,s.vrLiveSettings.gunslingerDiscDiameterCm);
             }else s.hipZoneLatch[side]={};
             const bool held=readFloatAction(side==0
                 ?s.rightWeaponGrip:s.leftWeaponGrip)>.55f;
@@ -10487,7 +10487,7 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
             (target==C::HipRight||target==C::HipLeft
                 ?s.hipZoneLatch[right?0:1]:s.headZoneLatch[right?0:1]);
         const bool sphere=latch.inside;
-        const float diameter=2.f*kharvox::vrLiveZoneRadius();
+        const float diameter=2.f*kharvox::vrLiveZoneRadius(sphere,s.vrLiveSettings.gunslingerDiscDiameterCm);
         const float depth=kharvox::vrLiveZoneDepth();
         // Atlas top: circular rim, bottom: rectangular axial silhouette.
         // Texture stroke centre is .91 of the quad size; compensate so the

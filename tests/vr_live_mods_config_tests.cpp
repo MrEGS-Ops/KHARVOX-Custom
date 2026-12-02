@@ -25,7 +25,7 @@ int main(){
     const auto roundtrip=vrSpatialToLocal(frame,vrSpatialToTracking(frame,p));
     assert(std::abs(p.x-roundtrip.x)<.001f&&std::abs(p.z-roundtrip.z)<.001f);
     assert(vrLiveZoneInside(p,p,false));
-    assert(!vrLiveZoneInside({p.x+.33f,p.y,p.z},p,false));
+    assert(!vrLiveZoneInside({p.x+.26f,p.y,p.z},p,false));
     VrLiveSettings s{};
     assert(vrLiveValidSettings(s));
     assert(s.enabledOverrides[2]==1&&s.enabledOverrides[5]==1);
@@ -53,16 +53,16 @@ int main(){
     assert(std::abs(hips[1].x-.0193224f)<.0000001f);
     assert(std::abs(hips[1].y-.0286265f)<.0000001f);
     assert(std::abs(hips[1].z+.1343255f)<.0000001f);
-    // All four calibrated zones share the same 64 cm cylinder -> sphere policy.
+    // All four calibrated zones share adjustable entry and fixed 64 cm sphere.
     for(auto target:{VrLiveCapture::HipRight,VrLiveCapture::HipLeft,
         VrLiveCapture::WheelRight,VrLiveCapture::WheelLeft}){
         const auto c=vrLiveZoneCenter(s,target);
         auto at=[&](VrLivePoint delta){return vrLiveShiftedPoint(c,delta);};
-        for(auto delta:{VrLivePoint{.319f,0,0},VrLivePoint{0,.319f,0},
+        for(auto delta:{VrLivePoint{.249f,0,0},VrLivePoint{0,.249f,0},
             VrLivePoint{0,0,.339f},VrLivePoint{0,0,-.029f}})
             assert(vrLiveZoneInside(at(delta),c,false));
-        for(auto delta:{VrLivePoint{.321f,0,0},VrLivePoint{0,.321f,0},
-            VrLivePoint{0,0,.341f},VrLivePoint{0,0,-.031f},VrLivePoint{.23f,.23f,0}})
+        for(auto delta:{VrLivePoint{.251f,0,0},VrLivePoint{0,.251f,0},
+            VrLivePoint{0,0,.341f},VrLivePoint{0,0,-.031f},VrLivePoint{.18f,.18f,0}})
             assert(!vrLiveZoneInside(at(delta),c,false));
         VrLiveZoneLatch zone{};
         assert(!vrLiveUpdateZone(zone,at({0,0,-.05f}),c));
@@ -80,15 +80,25 @@ int main(){
         assert(zone.waitForEntryClear); // exit sphere while still in cylinder
         assert(!vrLiveUpdateZone(zone,at({0,0,.018f}),c));
         assert(!vrLiveUpdateZone(zone,at({0,0,-.04f}),c));
-        assert(vrLiveUpdateZone(zone,at({.31f,0,-.02f}),c));
-        assert(vrLiveUpdateZone(zone,at({.31f,0,-.02f}),c)); // no transition flicker
+        assert(vrLiveUpdateZone(zone,at({.31f,0,-.02f}),c,true,64));
+        assert(vrLiveUpdateZone(zone,at({.31f,0,-.02f}),c,true,64)); // no transition flicker
         assert(!vrLiveUpdateZone(zone,at({.31f,0,.10f}),c)); // true sphere, not cylinder
         assert(!vrLiveUpdateZone(zone,at({0,0,0}),c,false));
         assert(!zone.inside&&!zone.waitForEntryClear);
         assert(vrLiveUpdateZone(zone,at({0,0,0}),c));
         assert(!vrLiveUpdateZone(zone,at({0,.321f,0}),c)); // no vertical widening
     }
-    assert(std::abs(vrLiveZoneRadius()-.32f)<.00001f);
+    assert(std::abs(vrLiveZoneRadius()-.25f)<.00001f);
+    assert(std::abs(vrLiveZoneRadius(false,64)-.32f)<.00001f);
+    assert(vrLiveDiscStep(50,1)==52&&vrLiveDiscStep(50,-1)==48);
+    assert(vrLiveDiscStep(64,1)==64&&vrLiveDiscStep(30,-1)==30);
+    assert(holsterDiscAction(discButtonX+2,discButtonY+2)==-1);
+    assert(holsterDiscAction(discPlusX+2,discButtonY+2)==1);
+    assert(holsterDiscAction(discButtonX+50,discButtonY+2)==0);
+    VrLiveZoneLatch adjustable{};
+    assert(!vrLiveUpdateZone(adjustable,{.28f,0,0},{},true,50));
+    assert(vrLiveUpdateZone(adjustable,{.28f,0,0},{},true,60));
+    assert(vrLiveUpdateZone(adjustable,{0,0,.319f},{},true,30));
     assert(std::abs(vrLiveZoneRadius(true)-.32f)<.00001f);
     assert(std::abs(vrLiveZoneDepth()-.37f)<.00001f);
     assert(std::abs(vrLiveZoneAxialCenter()-.155f)<.00001f);
@@ -304,6 +314,9 @@ int main(){
     assert(vrStatsEnabled(layout,1)&&vrStatsEnabled(layout,3));
     assert(vrStatsCorner(layout,1)==pixel&&vrStatsCorner(layout,3)==pixel);
     VrLiveSettings recordPrefs{};
+    recordPrefs.gunslingerDiscDiameterCm=54;
+    assert(vrLiveSave(file,recordPrefs)&&vrLiveLoad(file,read)&&read.gunslingerDiscDiameterCm==54);
+    recordPrefs.gunslingerDiscDiameterCm=65;assert(!vrLiveValidSettings(recordPrefs));recordPrefs.gunslingerDiscDiameterCm=50;
     assert(vrStatsCorner(recordPrefs,6)==statsPixelPosition(8,10));
     assert(vrStatsCorner(recordPrefs,7)==statsPixelPosition(367,10));
     assert(vrStatsCorner(recordPrefs,4)==statsPixelPosition(726,10));

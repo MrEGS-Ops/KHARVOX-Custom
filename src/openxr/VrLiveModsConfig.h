@@ -93,6 +93,7 @@ struct VrLiveSettings {
     // an already-saved UserData file (including old zero shifts) wins.
     std::array<VrLivePoint,2> hipShift{kVrLiveFactoryHipShifts};
     std::array<VrLivePoint,2> wheelShift{};
+    int gunslingerDiscDiameterCm{50}; // shared entry diameter; active sphere stays 64 cm
     float crouchStandDelta{0.f};
     float crouchLoweredDelta{-0.56f};
     bool crouchStandSaved{},crouchLoweredSaved{};
@@ -268,6 +269,7 @@ inline void vrLiveResetGunslingerPositions(VrLiveSettings& s) noexcept {
     s.wheelShift={};
 }
 inline bool vrLiveValidSettings(const VrLiveSettings& s) {
+    if(s.gunslingerDiscDiameterCm<30||s.gunslingerDiscDiameterCm>64)return false;
     for(int value:s.enabledOverrides)if(value < -1||value > 1)return false;
     if(!statsPositionValid(s.deathCounterCorner))return false;
     if(!statsPositionValid(s.deathStatisticsCorner))return false;
@@ -298,9 +300,14 @@ inline VrLivePoint vrLiveShiftedPoint(VrLivePoint p,VrLivePoint shift) {
     return {p.x+shift.x,p.y+shift.y,p.z+shift.z};
 }
 // Entry is the existing body-local upright cylinder. Once occupied, its
-// retention volume is a true 64 cm sphere; the X/Y diameter never grows.
+// retention volume is a fixed 64 cm sphere, independent of entry size.
 // OpenXR local +Z is rearward. The saved anchor stays unchanged.
-inline constexpr float vrLiveZoneRadius(bool = false) noexcept { return .32f; }
+inline constexpr int vrLiveDiscStep(int cm,int direction) noexcept {
+    return std::clamp(cm+2*direction,30,64);
+}
+inline constexpr float vrLiveZoneRadius(bool expanded=false,int diameterCm=50) noexcept {
+    return expanded?.32f:float(std::clamp(diameterCm,30,64))*.005f;
+}
 inline constexpr float vrLiveZoneForwardDepth() noexcept { return .03f; }
 inline constexpr float vrLiveZoneRearDepth() noexcept { return .34f; }
 inline constexpr float vrLiveZoneDepth() noexcept {
@@ -310,8 +317,8 @@ inline constexpr float vrLiveZoneAxialCenter() noexcept {
     return (vrLiveZoneRearDepth()-vrLiveZoneForwardDepth())*.5f;
 }
 inline bool vrLiveZoneInside(VrLivePoint p,VrLivePoint c,bool expanded,
-                             float axialOffset=0.f) noexcept {
-    const float x=p.x-c.x,y=p.y-c.y,z=p.z-c.z,r=vrLiveZoneRadius();
+                             float axialOffset=0.f,int diameterCm=50) noexcept {
+    const float x=p.x-c.x,y=p.y-c.y,z=p.z-c.z,r=vrLiveZoneRadius(expanded,diameterCm);
     if(expanded){
         const float dz=z-axialOffset;
         return x*x+y*y+dz*dz<=r*r;
@@ -323,12 +330,12 @@ struct VrLiveZoneLatch {
     float axialOffset{};
 };
 inline bool vrLiveUpdateZone(VrLiveZoneLatch& state,VrLivePoint p,VrLivePoint c,
-                            bool tracked=true) noexcept {
+                            bool tracked=true,int diameterCm=50) noexcept {
     if(!tracked||!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.z)
         ||!std::isfinite(c.x)||!std::isfinite(c.y)||!std::isfinite(c.z)){
         state={};return false;
     }
-    const bool entry=vrLiveZoneInside(p,c,false);
+    const bool entry=vrLiveZoneInside(p,c,false,0.f,diameterCm);
     if(state.inside){
         if(vrLiveZoneInside(p,c,true,state.axialOffset))return true;
         state={};
@@ -437,13 +444,13 @@ inline bool vrLiveUpdateZoneDraft(VrLivePoint& draft,bool gripHeld,bool tracked,
 // outside-to-inside crossing. Reuse gameplay bounds/hysteresis exactly.
 struct VrZonePreviewCue { bool sampled{},inside{}; VrLiveZoneLatch zone{}; };
 inline bool vrLiveZonePreviewEnter(VrZonePreviewCue& state,VrLiveCapture target,
-    VrLivePoint draft,VrLivePoint hand,bool gripHeld,bool tracked) noexcept {
+    VrLivePoint draft,VrLivePoint hand,bool gripHeld,bool tracked,int diameterCm=50) noexcept {
     if(!tracked||gripHeld||!vrLiveIsGunslingerCapture(target)
         ||!std::isfinite(hand.x)||!std::isfinite(hand.y)||!std::isfinite(hand.z)
         ||!std::isfinite(draft.x)||!std::isfinite(draft.y)||!std::isfinite(draft.z)){
         state={};return false;
     }
-    const bool inside=vrLiveUpdateZone(state.zone,hand,draft);
+    const bool inside=vrLiveUpdateZone(state.zone,hand,draft,true,diameterCm);
     const bool entry=state.sampled&&!state.inside&&inside;
     state.sampled=true;state.inside=inside;
     return entry;
@@ -517,6 +524,8 @@ inline bool vrLiveLoad(const std::string& path,VrLiveSettings& out){
             }
             if(!row.eof()||(count!=5&&count!=6))return false;
             if(count==5)next.enabledOverrides[5]=-1; // preserve legacy desktop PAINSAW selection
+        }else if(name=="gunslinger_disc_cm"){
+            std::string extra;if(!(row>>next.gunslingerDiscDiameterCm)||(row>>extra))return false;
         }else if(name=="gauss_two_hand_fire"){
             int required{};std::string extra;
             if(!(row>>required)||(required!=0&&required!=1)||(row>>extra))return false;
@@ -639,6 +648,7 @@ inline bool vrLiveSave(const std::string& path,const VrLiveSettings& s){
        <<"level_deaths_enabled "<<(s.levelDisplayEnabled[2]?1:0)<<'\n'
        <<"level_deaths_position "<<s.levelDisplayPosition[2]<<'\n';
     for(int i=0;i<5;++i)out<<"kill_display "<<i<<' '<<(s.killDisplayEnabled[i]?1:0)<<' '<<s.killDisplayPosition[i]<<'\n';
+    out<<"gunslinger_disc_cm "<<s.gunslingerDiscDiameterCm<<'\n';
     out<<"punch_ring "<<s.punchRingRadius<<'\n';
     for(int hand=0;hand<2;++hand)if(s.punchProfiles[hand].calibrated)
         for(int i=0;i<punchTargetCount;++i){
