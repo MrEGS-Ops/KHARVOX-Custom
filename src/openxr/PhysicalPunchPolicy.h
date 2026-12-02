@@ -88,7 +88,7 @@ inline void randomizePunchTargets(PunchCalibrationDraft& d,std::uint32_t seed){
     std::uniform_real_distribution<float> jitter(-.10f,.10f);
     for(int i=0;i<punchTargetCount;++i){
         const int other=punchMirrorTargets[i];if(other<i)continue;
-        auto t=punchTargets[i];t.x+=other==i?0.f:jitter();t.y+=jitter();
+        auto t=punchTargets[i];t.x+=other==i?0.f:jitter(rng);t.y+=jitter(rng);
         const float radius=std::hypot(t.x,t.y);if(radius>.96f){t.x*=.96f/radius;t.y*=.96f/radius;}
         d.targets[i]=t;d.targets[other]={-t.x,t.y};
     }
