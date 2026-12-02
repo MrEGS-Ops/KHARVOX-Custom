@@ -47,12 +47,12 @@ int main(){
         assert(std::abs(s.hipShift[side].y-hips[side].y)<.0000001f);
         assert(std::abs(s.hipShift[side].z-hips[side].z)<.0000001f);
     }
-    assert(std::abs(hips[0].x+.0397179f)<.0000001f);
-    assert(std::abs(hips[0].y-.0424916f)<.0000001f);
-    assert(std::abs(hips[0].z+.0611160f)<.0000001f);
-    assert(std::abs(hips[1].x-.0193224f)<.0000001f);
-    assert(std::abs(hips[1].y-.0286265f)<.0000001f);
-    assert(std::abs(hips[1].z+.1343255f)<.0000001f);
+    assert(std::abs(hips[0].x+.0183263f)<.0000001f);
+    assert(std::abs(hips[0].y+.0672786f)<.0000001f);
+    assert(std::abs(hips[0].z+.0730944f)<.0000001f);
+    assert(std::abs(hips[1].x+.0060837f)<.0000001f);
+    assert(std::abs(hips[1].y+.0204533f)<.0000001f);
+    assert(std::abs(hips[1].z+.1613186f)<.0000001f);
     // All four calibrated zones share adjustable entry and fixed 64 cm sphere.
     for(auto target:{VrLiveCapture::HipRight,VrLiveCapture::HipLeft,
         VrLiveCapture::WheelRight,VrLiveCapture::WheelLeft}){
@@ -175,8 +175,8 @@ int main(){
         assert(std::abs(s.hipShift[side].x-hips[side].x)<.0000001f);
         assert(std::abs(s.hipShift[side].y-hips[side].y)<.0000001f);
         assert(std::abs(s.hipShift[side].z-hips[side].z)<.0000001f);
-        assert(s.wheelShift[side].x==0.f&&s.wheelShift[side].y==0.f
-            &&s.wheelShift[side].z==0.f);
+        assert(s.wheelShift[side].x==kVrLiveFactoryWheelShifts[side].x&&s.wheelShift[side].y==kVrLiveFactoryWheelShifts[side].y
+            &&s.wheelShift[side].z==kVrLiveFactoryWheelShifts[side].z);
     }
     assert(s.gloryKillHz==40);
     assert(vrLiveCapturePoint(s,VrLiveCapture::CrouchStanding,{},.03f));
@@ -281,11 +281,13 @@ int main(){
     assert(vrLiveStepKilltimeHz(30,false)==30);
     const VrLiveSettings defaults{};
     assert(defaults.gloryKillHz==40);
-    assert(defaults.punchSpeedMetersPerSec==2.8f);
-    assert(std::abs(defaults.hipShift[0].x+.0397179f)<.0000001f);
-    assert(std::abs(defaults.hipShift[1].z+.1343255f)<.0000001f);
-    assert(defaults.wheelShift[0].x==0.f
-        &&defaults.wheelShift[1].z==0.f);
+    assert(defaults.punchSpeedMetersPerSec==kVrLiveFactoryPunchSpeed);
+    assert(std::abs(defaults.hipShift[0].x+.0183263f)<.0000001f);
+    assert(std::abs(defaults.hipShift[1].z+.1613186f)<.0000001f);
+    assert(defaults.wheelShift[0].x==kVrLiveFactoryWheelShifts[0].x
+        &&defaults.wheelShift[1].z==kVrLiveFactoryWheelShifts[1].z);
+    assert(defaults.punchProfiles[0].calibrated&&defaults.punchProfiles[1].calibrated);
+    assert(punchProfileValid(defaults.punchProfiles[0])&&punchProfileValid(defaults.punchProfiles[1]));
     VrLiveSettings layout{};
     for(int category=0;category<radialCategoryCount;++category){
         const auto angle=radialAngle(category);
