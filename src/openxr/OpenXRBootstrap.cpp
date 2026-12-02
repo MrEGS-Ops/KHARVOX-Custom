@@ -3492,6 +3492,62 @@ bool resetCampaignRunTimeSaved(){
 // opt-in ranked attempts keep their own independent timer/death totals. Neither
 // can be shortened by the RIPSHIFT menu, Hayden, death or checkpoint loading.
 #include "NativeKillStats.inc"
+// Persistent independent corrections are applied in GRIP-local coordinates to both beams.
+void loadGrabLaserCalibration(){
+    std::ifstream in(kharvox::runtimePathA("grab_laser_calibration.cfg"));
+    std::string tag;int version{};std::array<kharvox::GrabLaserProfile,2> profiles{};
+    if(!(in>>tag>>version)||tag!="schema"||version!=1)return;
+    for(auto& p:profiles)if(!(in>>p.x>>p.y>>p.z>>p.yaw>>p.pitch)||!kharvox::validGrabLaserProfile(p))return;
+    s.vrHandMenu.grabLaserProfiles=profiles;
+}
+bool saveGrabLaserCalibration(const std::array<kharvox::GrabLaserProfile,2>& profiles){
+    for(const auto& p:profiles)if(!kharvox::validGrabLaserProfile(p))return false;
+    const auto path=kharvox::runtimePathA("grab_laser_calibration.cfg"),tmp=path+".tmp";
+    {std::ofstream out(tmp,std::ios::trunc);out<<"schema 1\n"<<std::setprecision(9);
+    for(const auto& p:profiles)out<<p.x<<' '<<p.y<<' '<<p.z<<' '<<p.yaw<<' '<<p.pitch<<'\n';out.flush();if(!out)return false;}
+    return MoveFileExA(tmp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
+}
+void calibratedGrabRay(bool right,std::array<float,3>& origin,std::array<float,3>& direction,bool draft=false){
+    s.handRenderer.fistGrabRay(!right,origin,direction);
+    const auto& m=s.vrHandMenu;const auto& p=draft?m.grabLaserDraft:m.grabLaserProfiles[right?0:1];
+    origin[0]+=p.x;origin[1]+=p.y;origin[2]+=p.z;
+    const float rad=.0174532925199433f, yaw=p.yaw*rad,pitch=p.pitch*rad;
+    const float cy=std::cos(yaw),sy=std::sin(yaw),cp=std::cos(pitch),sp=std::sin(pitch);
+    const float x=direction[0],y=cp*direction[1]-sp*direction[2],z=sp*direction[1]+cp*direction[2];
+    direction={cy*x+sy*z,y,-sy*x+cy*z};
+}
+// Native torso candidate evidence, not a decoded skeleton. Runs during cutscenes too.
+void serviceNativeTorsoProbe(std::uint64_t now){
+    static bool armed=false;static std::uint64_t last=0;
+    const bool active=s.vrHandMenu.manualResearchGroup==18&&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed;
+    if(!active){armed=false;last=0;return;}
+    const auto base=reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+    if(!armed){armed=true;
+        if(!nativeKillSignatureVerified()){log("[NATIVE-TORSO] executable signature mismatch; no native candidate reads");return;}
+        for(const auto rva:{0xc40596u,0xde57c5u}){
+            std::array<unsigned char,128> code{};
+            if(guidedReadNative(base+rva-32,code)){
+                std::ostringstream line;line<<"[NATIVE-TORSO] code window rva=0x"<<std::hex<<rva-32<<" bytes=";
+                for(auto b:code)line<<std::setw(2)<<std::setfill('0')<<unsigned(b);
+                log(line.str());
+            }
+        }
+        for(const auto rva:{0x2253020u,0x2585e10u,0x25ffcf8u,0x22a76b8u,0x22a76c8u}){
+            std::array<char,48> name{};if(guidedReadNative(base+rva,name)){
+                name.back()=0;log("[NATIVE-TORSO] static string rva="+std::to_string(rva)+" value="+std::string(name.data()));
+            }
+        }
+    }
+    if(!nativeKillSignatureVerified()||(last&&now-last<250))return;last=now;
+    float origin[3]{},axis[9]{},physics[3]{};
+    const bool pose=KharvoxCameraGetBodyPose(origin,axis),player=KharvoxCameraGetPlayerPhysicsOrigin(physics);
+    std::ostringstream line;line<<"[NATIVE-TORSO] generation="<<KharvoxCameraLevelTransitionGeneration()
+        <<" gameplay="<<KharvoxCameraGameplayActive()<<" cutscene="<<KharvoxCameraCutsceneActive()
+        <<" head_yaw="<<s.head.yaw<<" camera_body_valid="<<pose<<" player_physics_valid="<<player;
+    if(pose){line<<" camera_body=";for(float v:origin)line<<v<<',';line<<" axis=";for(float v:axis)line<<v<<',';}
+    if(player){line<<" player_physics=";for(float v:physics)line<<v<<',';}
+    line<<" torso_joint=UNRESOLVED";log(line.str());
+}
 // Explicit user-driven restart trial. A generation change is evidence of a
 // transition, not proof of the native Restart Mission command.
 void finishRestartTrial(const std::string& status){
@@ -3511,6 +3567,7 @@ void serviceLevelStats(bool levelPlayable,bool frontMenuContext,std::uint64_t no
     const bool completedMenu=KharvoxHudEndOfLevelMenuActive();
     const bool nativePause=KharvoxHudPauseMenuActive();
     serviceKillStats(levelPlayable||completedMenu,frontMenuContext,generation,now);
+    serviceNativeTorsoProbe(now);
     serviceMapIdentityResearch(levelPlayable,now);
     const bool restartReady=levelPlayable&&!completedMenu&&!nativePause&&!frontMenuContext
         &&!KharvoxHudDeathMenuActive()&&!KharvoxHudFullscreenMenuActive()
@@ -5853,7 +5910,7 @@ void updateGameplayActions(XrTime displayTime){
         if(useFistRay){
             // Fallback is centred GRIP-forward, never the old gun-style AIM ray.
             std::array<float,3> origin{0.f,0.f,-.06f},direction{0.f,0.f,-1.f};
-            s.handRenderer.fistGrabRay(!observedHandRight,origin,direction);
+            calibratedGrabRay(observedHandRight,origin,direction);
             const auto offset=rotateVector(grip.orientation,{origin[0],origin[1],origin[2]});
             rayPosition={grip.position.x+offset.x,grip.position.y+offset.y,grip.position.z+offset.z};
             forward=normalizeVector(rotateVector(grip.orientation,{direction[0],direction[1],direction[2]}));
@@ -7003,6 +7060,7 @@ static void initializeOpenXR(VkInstance instance){std::lock_guard<std::mutex>l(m
     loadCampaignRunTime();
     loadGunslingerTutorial();
     loadGunslingerHolsters();
+    loadGrabLaserCalibration();
     const auto newRecordsPath=kharvox::runtimePathA("level_best_records_v3.cfg");
     const auto recordsReadPath=std::filesystem::exists(newRecordsPath)?newRecordsPath:kharvox::runtimePathA("level_best_records.cfg");
     if(!kharvox::levelRecordsLoad(recordsReadPath,s.levelRecords))
@@ -9363,6 +9421,12 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
         nativeRightController.orientation=nativeFrame.pose.controllers[1].orientation;nativeRightController.position=nativeFrame.pose.controllers[1].position;}
     auto currentLeftHandPose=handPose(nativeLeftController);
     auto currentRightHandPose=handPose(nativeRightController);
+    const bool laserCalibrationView=s.vrHandMenu.mode==kharvox::VrHandMenuMode::GrabLaserCalibration;
+    if(laserCalibrationView){
+        if(s.vrHandMenu.grabLaserHand==0)handVisibility.right=handAssets.rightFist?kharvox::hands::HandModelKind::Fist:kharvox::hands::HandModelKind::None;
+        else handVisibility.left=handAssets.leftFist?kharvox::hands::HandModelKind::Fist:kharvox::hands::HandModelKind::None;
+        handVisibility.preserveNativeOffHand=false;
+    }
     // Both free fists use their OWN OpenXR GRIP controller pose. Never
     // apply an AIM-only correction to the left: the mirrored right-fist
     // model now provides the common forward axis in the renderer.
@@ -9414,6 +9478,10 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
         attachPrimaryVisual(sourceLeftHandPose,sourceRightHandPose,
             sourcePrimaryVisualPose,sourcePrimaryVisualLocked,
             sourcePrimaryWeaponLeft);
+    }
+    if(laserCalibrationView){
+        if(s.vrHandMenu.grabLaserHand==0){currentRightHandPose=handPose(nativeRightController);sourceRightHandPose=handPose(alignAerSourceHands?(aerSourceQualified?aerCapturedInput.right:sourceRightGripController):nativeRightController);}
+        else{currentLeftHandPose=handPose(nativeLeftController);sourceLeftHandPose=handPose(alignAerSourceHands?(aerSourceQualified?aerCapturedInput.left:sourceLeftGripController):nativeLeftController);}
     }
     const kharvox::hands::HandGameplayState currentHandGameplay{
         nativeFrameValid?static_cast<KharvoxWeaponKind>(nativeFrame.pose.weaponKind):KharvoxWeaponCurrentKind(),
@@ -9483,15 +9551,16 @@ void KharvoxXRPresent(VkQueue q,const VkPresentInfoKHR*p,bool* consumedPresentWa
     kharvox::hands::HandPose grabReachLaser{};
     float grabReachLaserMetres{};
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-    if(!menuAimRay.valid&&!menuOwnsLaser&&s.vrHandMenu.objectGrabLaserActive()
+    const bool calibratingGrabLaser=s.vrHandMenu.mode==kharvox::VrHandMenuMode::GrabLaserCalibration;
+    if(!menuAimRay.valid&&(calibratingGrabLaser||(!menuOwnsLaser&&s.vrHandMenu.objectGrabLaserActive()))
         &&handGameplayActive&&!controllerOnlyLocked.load(std::memory_order_acquire)
         &&(!aerSourceMode||aerSourceQualified)){
-        const bool right=s.weaponHandLeft;
+        const bool right=calibratingGrabLaser?s.vrHandMenu.grabLaserHand==0:s.weaponHandLeft;
         const auto& sourceGrip=right?integratedRightHandPose:integratedLeftHandPose;
         const auto& liveGrip=right?s.rightGripController:s.leftGripController;
         if(sourceGrip.valid&&liveGrip.valid&&liveGrip.positionTracked){
             std::array<float,3> origin{0.f,0.f,-.06f},direction{0.f,0.f,-1.f};
-            s.handRenderer.fistGrabRay(!right,origin,direction);
+            calibratedGrabRay(right,origin,direction,calibratingGrabLaser);
             const XrQuaternionf q{sourceGrip.orientation[0],sourceGrip.orientation[1],
                 sourceGrip.orientation[2],sourceGrip.orientation[3]};
             const auto offset=rotateVector(q,{origin[0],origin[1],origin[2]});

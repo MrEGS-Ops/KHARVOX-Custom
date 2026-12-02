@@ -158,11 +158,14 @@ void paintVrHandMenu() {
         m.mode,m.liveCapture,m.devWeaponAlignment,
         m.devControllerInputs);
     const bool punchView=!disconnectView&&m.mode==kharvox::VrHandMenuMode::PunchCalibration;
+    const bool laserCalibrationView=!disconnectView&&m.mode==kharvox::VrHandMenuMode::GrabLaserCalibration;
     if(editingHud)fill(0,0,960,720,RGB(50,54,58));
     if(disconnectView){
         fill(bannerX,bannerY,bannerW,bannerH,RGB(17,24,32));
         fill(bannerX,bannerY,6,bannerH,RGB(231,161,62));
         fill(bannerX+6,bannerY,bannerW-6,3,RGB(76,88,99));
+    }else if(laserCalibrationView){
+        fill(25,15,910,158,RGB(18,29,38));fill(25,15,5,158,RGB(55,209,214));
     }else if(punchView){
         fill(0,0,960,720,RGB(0,0,0));
         fill(20,12,920,118,RGB(18,29,38));fill(20,12,5,118,RGB(55,209,214));
@@ -319,6 +322,13 @@ void paintVrHandMenu() {
         SelectObject(dc,smallFont);
         write(bannerX+24,bannerY+58,
             "Press L3 + R3 together to reconnect.",RGB(255,204,128));
+    }else if(laserCalibrationView){
+        const auto& d=m.grabLaserDraft;
+        SelectObject(dc,regular);write(44,22,m.grabLaserHand==0?"LASER CALIBRATOR - RIGHT":"LASER CALIBRATOR - LEFT",white);
+        SelectObject(dc,smallFont);write(44,56,"RELEASE GRIP: LEFT STICK X/Y, RIGHT STICK DEPTH",RGB(255,225,54));
+        write(44,82,"HOLD GRIP + SAME-HAND STICK: PIVOT LASER",RGB(255,225,54));
+        char values[150]{};std::snprintf(values,sizeof(values),"X %.1f  Y %.1f  Z %.1f cm    YAW %.1f  PITCH %.1f deg",d.x*100,d.y*100,d.z*100,d.yaw,d.pitch);write(44,108,values,white);
+        write(44,137,m.message.empty()?"RT: SAVE     B: CANCEL     A: RESET DRAFT":m.message,white);
     }else if(punchView){
         const auto& d=m.punchCalibration;
         auto centeredPunchText=[&](int left,int top,int width,const std::string& value,COLORREF color){
@@ -1127,8 +1137,9 @@ void paintVrHandMenu() {
                 fill(531,246,384,52,laserHot?RGB(52,83,99):RGB(39,49,63));
                 write(548,252,"GRAB LASER",white);
                 write(843,254,m.objectDiscovery.grabReachLaserEnabled?"ON":"OFF",m.objectDiscovery.grabReachLaserEnabled?RGB(128,255,177):muted);
-                write(548,275,"Glove alignment / visual only",muted);
-                write(538,330,"Native research stays separate.",muted);
+                write(548,275,"Show calibrated grab ray",muted);
+                for(int i=2;i<4;++i){const int top=186+i*60;const bool hot=m.hovered==130+i||(m.navigation.usingStick&&m.navigation.actionIndex==i);fill(531,top,384,52,hot?RGB(52,83,99):RGB(39,49,63));write(548,top+12,i==2?"LASER CALIBRATOR - RIGHT":"LASER CALIBRATOR - LEFT",white);}
+                write(538,446,"Calibration changes the real grab ray.",muted);
             }else if(opt==D::MissionRestartResearch){
                 fill(531,186,384,58,m.hovered==130?RGB(52,83,99):RGB(39,49,63));
                 write(548,204,s.restartTrialPhase?"STOP INVESTIGATOR":"START INVESTIGATOR",white);
@@ -1144,15 +1155,14 @@ void paintVrHandMenu() {
                     write(538,288,"Wait for baseline; then perform action.",muted);
                     write(538,326,"Live candidate changes, not a pass.",muted);
                 }else{
-                    const char* labels[]{active&&!m.anchorFreePlay?"STOP GUIDED":"START GUIDED",active&&m.anchorFreePlay?"STOP FREE PLAY":"START FREE PLAY","A - ORIGINAL","B - RIGID SPATIAL","C - ADAPTIVE V8"};
-                    for(int i=0;i<5;++i){
+                    const char* labels[]{active&&!m.anchorFreePlay?"STOP GUIDED":"START GUIDED",active&&m.anchorFreePlay?"STOP FREE PLAY":"START FREE PLAY","A - ORIGINAL","B - RIGID SPATIAL","C - ADAPTIVE V8","NATIVE TORSO PROBE"};
+                    for(int i=0;i<6;++i){
                         const int top=186+i*68;
                         const bool hot=m.hovered==130+i||(m.navigation.usingStick&&m.navigation.actionIndex==i);
                         fill(531,top,384,58,hot?RGB(52,83,99):RGB(39,49,63));
                         write(548,top+12,labels[i],i>=2&&unsigned(i-2)==m.anchorResearchMode?RGB(128,255,177):white);
                     }
-                    write(538,552,"Live rings / heading map in gameplay.",muted);
-                    write(538,580,"Temporary mode; original offsets retained.",muted);
+                    write(538,602,"Native torso probe: read-only evidence.",muted);
                 }
             }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch&&opt!=D::MissionRestartResearch){
                 fill(531,186,384,58,m.hovered==130
@@ -1567,6 +1577,7 @@ void paintVrHandMenu() {
                 ?(x>=resultX&&x<resultX+resultW
                     &&y>=resultY&&y<resultY+resultH
                     &&(y<resultY+resultH-10||x-resultX>y-(resultY+resultH-10))?int(245*summaryOpacity):0)
+            :laserCalibrationView?(x>=25&&x<935&&y>=15&&y<173?225:0)
             :punchView?(src[b]||src[b+1]||src[b+2]?235:0)
             :weaponGuide?(x>=12&&x<948&&y>=kharvox::calibrationGuideTop&&y<kharvox::calibrationGuideTop+kharvox::weaponGuideHeight?225:devPanel&&x>=630&&x<938&&y>=144&&y<576?255:0)
             :radialView||pickingWeapon?([&](){

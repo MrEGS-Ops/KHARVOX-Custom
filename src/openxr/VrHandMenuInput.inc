@@ -517,7 +517,7 @@ int vrMenuRayTarget(float&pixelX,float&pixelY,XrTime displayTime,bool left=false
             }
             if(row<0||row>=static_cast<int>(list.size()))return -1;
             const int optionY=186;
-            const int optionCount=list[row].developer==kharvox::VrMenuDevOption::BodyAnchorResearch?5:(list[row].developer==kharvox::VrMenuDevOption::KillCounterResearch||list[row].developer==kharvox::VrMenuDevOption::MissionRestartResearch)?1:list[row].developer==kharvox::VrMenuDevOption::SpatialZoneLock?4:list[row].developer==kharvox::VrMenuDevOption::GuidedTesting?5:list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch?7:list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor?2:expInline?2:list[row].mod==kharvox::VrLiveMod::Gunslinger?3:5;
+            const int optionCount=list[row].developer==kharvox::VrMenuDevOption::BodyAnchorResearch?6:(list[row].developer==kharvox::VrMenuDevOption::KillCounterResearch||list[row].developer==kharvox::VrMenuDevOption::MissionRestartResearch)?1:list[row].developer==kharvox::VrMenuDevOption::SpatialZoneLock?4:list[row].developer==kharvox::VrMenuDevOption::GuidedTesting?5:list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch?7:list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor?4:expInline?2:list[row].mod==kharvox::VrLiveMod::Gunslinger?3:5;
             const bool grappleInline=list[row].developer==kharvox::VrMenuDevOption::GrappleAnchor;
             const bool researchInline=list[row].developer==kharvox::VrMenuDevOption::NativeInteractionResearch;
             const int optionStep=researchInline?52:grappleInline?60:expInline?91:68;
@@ -706,6 +706,34 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
         primaryWeaponGripDown,menuA,menuB,s.leftStick.x,s.leftStick.y};
     const bool aEdge=kharvox::vrMenuButtonEdge(menuA,m.menuAPreviously);
     const bool bEdge=kharvox::vrMenuButtonEdge(menuB,m.menuBPreviously);
+    if(m.mode==kharvox::VrHandMenuMode::GrabLaserCalibration){
+        const auto now=GetTickCount64();
+        auto& d=m.grabLaserDraft;
+        const float dt=m.grabLaserEditAt&&now>=m.grabLaserEditAt?std::min(.05f,float(now-m.grabLaserEditAt)*.001f):0.f;
+        m.grabLaserEditAt=now;
+        const auto stick=[](float v){return std::isfinite(v)&&std::abs(v)>.18f?std::copysign((std::abs(v)-.18f)/.82f,v):0.f;};
+        const bool grip=m.grabLaserHand==0?rightGrip:leftGrip;
+        if(grip){
+            const auto& st=m.grabLaserHand==0?s.rightStick:s.leftStick;
+            d.yaw=std::clamp(d.yaw-stick(st.x)*65.f*dt,-180.f,180.f);
+            d.pitch=std::clamp(d.pitch+stick(st.y)*65.f*dt,-89.f,89.f);
+        }else{
+            d.x=std::clamp(d.x+stick(s.leftStick.x)*.045f*dt,-.15f,.15f);
+            d.y=std::clamp(d.y+stick(s.leftStick.y)*.045f*dt,-.15f,.15f);
+            d.z=std::clamp(d.z-stick(s.rightStick.y)*.045f*dt,-.15f,.15f);
+        }
+        if(!rightTrigger&&!leftTrigger)m.grabLaserAwaitRelease=false;
+        if(bEdge){m.mode=kharvox::VrHandMenuMode::Menu;m.message="Laser calibration cancelled.";}
+        else if(aEdge){d={};m.message="Factory draft restored. RT saves.";}
+        else if(triggerEdge&&!m.grabLaserAwaitRelease){
+            auto profiles=m.grabLaserProfiles;profiles[m.grabLaserHand]=d;
+            if(saveGrabLaserCalibration(profiles)){m.grabLaserProfiles=profiles;m.mode=kharvox::VrHandMenuMode::Menu;m.message="Grab laser saved.";kharvox::queueMenuSaveCue(s.configSaveCues,true,true,now);}
+            else m.message="Laser save failed; retry or cancel.";
+        }
+        releaseMovement();updateVirtualButtons(false,false,false,false,false,false,false,false,false,false,false,false,false,false);
+        s.primaryFireDown=false;s.firePressed=rightTrigger;s.physicalPunchArmed={};s.physicalPunchPulseUntil=0;s.usePulseUntil=0;s.meleePulseUntil=0;s.chainsawPulseUntil=0;s.backWeaponPulseUntil=0;
+        return true;
+    }
     if(m.mode==kharvox::VrHandMenuMode::PunchCalibration){
         auto& d=m.punchCalibration;
         vrMenuRayTarget(m.cursorX,m.cursorY,displayTime);
@@ -1113,10 +1141,10 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
             if(n>0)m.selectedRow=std::clamp(m.selectedRow,0,n-1);
             const auto optionCount=[&](const VrLiveMenuEntry& entry)->int{
                 using D=kharvox::VrMenuDevOption;
-                return entry.developer==D::SpatialZoneLock?4:(entry.developer==D::Experimental||entry.developer==D::GrappleAnchor)?2:
+                return (entry.developer==D::SpatialZoneLock||entry.developer==D::GrappleAnchor)?4:entry.developer==D::Experimental?2:
                     entry.developer==D::GuidedTesting?5:
                     entry.developer==D::NativeInteractionResearch?7:
-                    entry.developer==D::BodyAnchorResearch?5:1;
+                    entry.developer==D::BodyAnchorResearch?6:1;
             };
             const auto before=m.selectedRow;
             const int previousOptions=n>0?optionCount(rows[m.selectedRow]):0;
@@ -1292,6 +1320,11 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                     m.manualResearchGroup=m.manualResearchGroup==17?0u:17u;
                     m.guidedTestingEnabled=true;m.guidedCommand=0;guidedRun={};
                     m.message=m.manualResearchGroup?"Kill investigator armed. Close DEV.":"Investigator stopped.";
+                }else if(kind==D::BodyAnchorResearch&&chosen==135){
+                    if(m.allInvestigations)guidedStopAll();
+                    if(m.manualResearchGroup==18)guidedRestoreAnchor();
+                    m.anchorFreePlay=false;m.manualResearchGroup=18;m.guidedTestingEnabled=true;m.guidedCommand=0;guidedRun={};
+                    m.message="Native torso probe armed; close DEV. Include a cutscene if available.";
                 }else if(kind==D::BodyAnchorResearch&&chosen<=134){
                     if(m.allInvestigations)guidedStopAll();
                     if(chosen>=132){
@@ -1311,6 +1344,10 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                         }
                     }
                     log("[GUIDED-TEST] manual group="+std::to_string(m.manualResearchGroup)+" anchor_mode="+std::to_string(m.anchorResearchMode));
+                }else if(kind==D::GrappleAnchor&&(chosen==132||chosen==133)){
+                    m.grabLaserHand=chosen-132;m.grabLaserDraft=m.grabLaserProfiles[m.grabLaserHand];
+                    m.grabLaserAwaitRelease=true;m.grabLaserEditAt=0;
+                    m.mode=kharvox::VrHandMenuMode::GrabLaserCalibration;m.message.clear();
                 }else if(kind==D::GrappleAnchor&&chosen==131){
                     const auto previous=m.objectDiscovery;
                     m.objectDiscovery.grabReachLaserEnabled=!previous.grabReachLaserEnabled;

@@ -22,7 +22,12 @@ inline constexpr std::array<const char*,10> kVrCalibrationWeapons{
     "rocket_launcher","super_shotgun","gauss_cannon","chaingun",
     "bfg","chainsaw"
 };
-enum class VrHandMenuMode { Closed, Menu, Calibrating, PunchCalibration };
+enum class VrHandMenuMode { Closed, Menu, Calibrating, PunchCalibration, GrabLaserCalibration };
+struct GrabLaserProfile { float x{},y{},z{},yaw{},pitch{}; };
+inline bool validGrabLaserProfile(const GrabLaserProfile& p){
+    return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z)&&std::isfinite(p.yaw)&&std::isfinite(p.pitch)
+        &&std::abs(p.x)<=.15f&&std::abs(p.y)<=.15f&&std::abs(p.z)<=.15f&&std::abs(p.yaw)<=180.f&&std::abs(p.pitch)<=89.f;
+}
 // A genuine controller disconnect is a gameplay concern. In menus, pause,
 // loading, death screens, cinematics or Quad presentation, neither the
 // two-stick acknowledgement nor the reconnect banner should block inputs.
@@ -591,6 +596,11 @@ struct VrHandMenuState {
     VrSpatialZoneLock spatialFrame{};
     VrLiveSettings spatialOffsets{};
     ObjectDiscoverySettings objectDiscovery{};
+    std::array<GrabLaserProfile,2> grabLaserProfiles{}; // 0 right, 1 left
+    GrabLaserProfile grabLaserDraft{};
+    int grabLaserHand{};
+    bool grabLaserAwaitRelease{};
+    std::uint64_t grabLaserEditAt{};
     GrappleAnchorSettings grappleAnchor{};
     bool objectMeleeActivation{}; // original path, session only
     bool pistolGrappleEnabled{}; // separate experimental variant, session only
