@@ -724,7 +724,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
         }
         if(!rightTrigger&&!leftTrigger)m.grabLaserAwaitRelease=false;
         if(bEdge){m.mode=kharvox::VrHandMenuMode::Menu;m.message="Laser calibration cancelled.";}
-        else if(aEdge){d={};m.message="Factory draft restored. RT saves.";}
+        else if(aEdge){d=kharvox::kFactoryGrabLaserProfiles[m.grabLaserHand];m.message="Factory draft restored. RT saves.";}
         else if(triggerEdge&&!m.grabLaserAwaitRelease){
             auto profiles=m.grabLaserProfiles;profiles[m.grabLaserHand]=d;
             if(saveGrabLaserCalibration(profiles)){m.grabLaserProfiles=profiles;m.mode=kharvox::VrHandMenuMode::Menu;m.message="Grab laser saved.";kharvox::queueMenuSaveCue(s.configSaveCues,true,true,now);}
