@@ -101,7 +101,20 @@ int main(){
     VrLiveZoneLatch adjustable{};
     assert(!vrLiveUpdateZone(adjustable,{.28f,0,0},{},true,50));
     assert(vrLiveUpdateZone(adjustable,{.28f,0,0},{},true,60));
+    // The active sphere stays centred at the full entry point (.28,0,0).
+    // Changing the entry diameter must not move or resize the active sphere.
+    assert(vrLiveUpdateZone(adjustable,{.28f,0,.319f},{},true,30));
+    assert(!vrLiveUpdateZone(adjustable,{0,0,.319f},{},true,30));
+    assert(adjustable.waitForEntryClear);
+    assert(!vrLiveUpdateZone(adjustable,{0,0,.319f},{},true,30));
+    assert(!vrLiveUpdateZone(adjustable,{0,0,-.04f},{},true,30));
     assert(vrLiveUpdateZone(adjustable,{0,0,.319f},{},true,30));
+    // An off-centre vertical entry also freezes its full XYZ offset.
+    VrLiveZoneLatch vertical{};
+    assert(vrLiveUpdateZone(vertical,{.12f,.18f,.1f},{}));
+    assert(std::abs(vertical.entryOffset.y-.18f)<.00001f);
+    assert(vrLiveUpdateZone(vertical,{.12f,.499f,.1f},{}));
+    assert(!vrLiveUpdateZone(vertical,{.12f,.501f,.1f},{}));
     assert(std::abs(vrLiveZoneRadius(true)-.32f)<.00001f);
     assert(std::abs(vrLiveZoneDepth()-.37f)<.00001f);
     assert(std::abs(vrLiveZoneAxialCenter()-.155f)<.00001f);
