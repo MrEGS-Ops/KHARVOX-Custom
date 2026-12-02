@@ -24,6 +24,10 @@ inline constexpr std::array<const char*,10> kVrCalibrationWeapons{
 };
 enum class VrHandMenuMode { Closed, Menu, Calibrating, PunchCalibration, GrabLaserCalibration };
 struct GrabLaserProfile { float x{},y{},z{},yaw{},pitch{}; };
+inline constexpr std::array<GrabLaserProfile,2> kFactoryGrabLaserProfiles{{
+    {0.00200622575f,0.020398831f,0.f,52.2467232f,-11.6580067f},
+    {-0.0302621946f,0.0372810513f,-0.0144943297f,-84.8139267f,12.9999723f}
+}};
 inline bool validGrabLaserProfile(const GrabLaserProfile& p){
     return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z)&&std::isfinite(p.yaw)&&std::isfinite(p.pitch)
         &&std::abs(p.x)<=.15f&&std::abs(p.y)<=.15f&&std::abs(p.z)<=.15f&&std::abs(p.yaw)<=180.f&&std::abs(p.pitch)<=89.f;
@@ -596,7 +600,7 @@ struct VrHandMenuState {
     VrSpatialZoneLock spatialFrame{};
     VrLiveSettings spatialOffsets{};
     ObjectDiscoverySettings objectDiscovery{};
-    std::array<GrabLaserProfile,2> grabLaserProfiles{}; // 0 right, 1 left
+    std::array<GrabLaserProfile,2> grabLaserProfiles{kFactoryGrabLaserProfiles}; // 0 right, 1 left
     GrabLaserProfile grabLaserDraft{};
     int grabLaserHand{};
     bool grabLaserAwaitRelease{};
