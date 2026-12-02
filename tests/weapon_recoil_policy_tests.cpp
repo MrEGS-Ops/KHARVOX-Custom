@@ -463,7 +463,7 @@ int main(){
     assert(migrated.recovery[9]==kWeaponRecoilDefaultRecovery[9]);
     assert(saveWeaponRecoilSettings(path.string(),migrated));
     assert(loadWeaponRecoilSettings(path.string(),loaded));
-    assert(loaded.strength[7]==1.5f&&loaded.strength[9]==3.f);
+    assert(loaded.strength[7]==1.5f&&loaded.strength[9]==kWeaponRecoilDefaultStrength[9]);
     {
         std::ofstream legacyOff(path,std::ios::trunc);
         legacyOff<<"schema 1\nenabled 0\n";
