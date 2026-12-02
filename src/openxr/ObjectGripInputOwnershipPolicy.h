@@ -1,6 +1,16 @@
 #pragma once
 
 namespace kharvox {
+// Neither attachment can initiate the other interaction. A prop request
+// already published to the native world thread reserves the current Grip
+// press until release, preventing competing acquisitions in the same frame.
+inline constexpr bool supportHandCanAcquireWeapon(bool propOccupied,bool propRequestPublished,bool gripBlocked) noexcept {
+    return !propOccupied&&!propRequestPublished&&!gripBlocked;
+}
+inline constexpr bool supportHandCanUseProp(bool weaponLatched) noexcept {
+    return !weaponLatched;
+}
+
 // A native movable object is attached to the free hand. Ownership is
 // independent of which hand is the weapon hand and whether calibration is
 // currently visible. Any attached object blocks native equipment/grenade

@@ -179,6 +179,12 @@ int main(){
     // The object, not a global gameplay grenade option, owns the support
     // trigger. Test BOTH native and XR mailbox ownership to close the
     // one-frame gap between the DOOM and OpenXR updates.
+    assert(supportHandCanAcquireWeapon(false,false,false));
+    assert(!supportHandCanAcquireWeapon(true,false,false)); // existing prop
+    assert(!supportHandCanAcquireWeapon(false,true,false)); // published prop request
+    assert(!supportHandCanAcquireWeapon(false,false,true)); // auto release latch
+    assert(supportHandCanUseProp(false));
+    assert(!supportHandCanUseProp(true)); // existing weapon support latch
     assert(objectGripBlocksOffhandEquipment(true,true,false,true));
     assert(objectGripBlocksOffhandEquipment(true,true,true,false));
     assert(!objectGripBlocksOffhandEquipment(true,true,false,false));

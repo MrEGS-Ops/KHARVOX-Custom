@@ -422,6 +422,7 @@ struct State {
     bool laserSightEnabled{};
     bool twoHandEnabled{},twoHandCalibrationMode{},twoHandLatched{},supportGripPressed{},virtualGunstockEnabled{};
     bool supportGripAutoReleaseBlocked{}; // wait for physical Grip release
+    bool supportPropGrabRequested{}; // reserve a published native prop request for this Grip press
     kharvox::BackWeaponState backWeaponState{};
     kharvox::BackWeaponKind favoriteBackWeapon{kharvox::BackWeaponKind::CombatShotgun};
     kharvox::BackWeaponPulse backWeaponPulse{kharvox::BackWeaponPulse::None};
@@ -2500,7 +2501,7 @@ void selectPhysicalWeaponHand(bool left,const char* action){
     s.primaryVisualLocked=false;
     s.equipmentGrip.cancel();
     s.secondaryFireGripPressed=false;
-    s.supportGripPressed=false;s.supportGripAutoReleaseBlocked=false;
+    s.supportGripPressed=false;s.supportGripAutoReleaseBlocked=false;s.supportPropGrabRequested=false;
     s.interactionProfilesDirty=true;
     s.interactionProfilesKnown=false;
     log(std::string("[WEAPON-HAND] ")+action+" -> "
@@ -2849,8 +2850,8 @@ void updateWeapon6Dof(){
         &&menu.supportPreviewHeld&&menu.previewValid&&menu.rightHand==s.weaponHandLeft
         &&menu.calibratingWeaponLeft==s.weaponHandLeft&&kind==KharvoxWeaponKindFromKey(menu.weapon());
     const bool propOwnsSupport=weaponSupportOwnedByProp();
-    if(!s.supportGripPressed)s.supportGripAutoReleaseBlocked=false;
-    else if(propOwnsSupport)s.supportGripAutoReleaseBlocked=true;
+    if(!s.supportGripPressed){s.supportGripAutoReleaseBlocked=false;s.supportPropGrabRequested=false;}
+    else if(propOwnsSupport&&!s.twoHandLatched)s.supportGripAutoReleaseBlocked=true;
     if(s.twoHandEnabled||testingSupport){
         if(s.twoHandLatched&&s.twoHandLatchedWeapon!=kind){
             log(std::string("[TWO-HAND] support released after weapon change from ")
@@ -2876,7 +2877,7 @@ void updateWeapon6Dof(){
             writeTwoHandStatus(s.twoHandCalibrationMode
                 ?std::string("CALIBRATION: hold ")+weaponKindName(kind)+" with both hands and press "+weaponTriggerName()+" to capture"
                 :std::string(weaponKindName(kind))+": calibration required — select it in Calibration mode in the launcher");
-        }else if(!s.supportGripPressed||propOwnsSupport||s.supportGripAutoReleaseBlocked){
+        }else if(!s.supportGripPressed){
             if(s.twoHandLatched)log(std::string("[TWO-HAND] ")+KharvoxWeaponKindKey(kind)+" support grip released");
             s.twoHandLatched=false;
             s.twoHandLatchedWeapon=KharvoxWeaponKind::Unknown;
@@ -2904,7 +2905,7 @@ void updateWeapon6Dof(){
                         primaryHandAnchorBody,current.position,
                         current.orientation,subtractGrip,addGrip,
                         rotateGripVector,invertGrip);
-            if(!s.twoHandLatched){
+            if(!s.twoHandLatched&&kharvox::supportHandCanAcquireWeapon(propOwnsSupport,s.supportPropGrabRequested,s.supportGripAutoReleaseBlocked)){
                 const auto target=controllerFixedHandAnchor
                     ?addVector(primaryHandAnchorBody,
                         rotateVector(current.orientation,
@@ -4161,7 +4162,7 @@ void updateGameplayActions(XrTime displayTime){
         releaseHandFocusUseKeyboardPulse();
         KharvoxCameraSetFocusHandPose(nullptr,nullptr,false);
         s.primaryFireDown=false;s.firePressed=false;
-        s.secondaryFireGripPressed=false;s.supportGripPressed=false;
+        s.secondaryFireGripPressed=false;s.supportGripPressed=false;s.supportPropGrabRequested=false;
         s.twoHandLatched=false;s.twoHandLatchedWeapon=KharvoxWeaponKind::Unknown;
         s.equipmentGrip.cancel();
         s.usePulseUntil=0;s.meleePulseUntil=0;s.physicalPunchPulseUntil=0;
@@ -4497,7 +4498,7 @@ void updateGameplayActions(XrTime displayTime){
             ?kharvox::GripControllerProfile::ValveIndex
             :kharvox::GripControllerProfile::Default);
     if(!secondaryFireGripDown)s.wheelWeaponGripSuppressedUntilRelease=false;
-    if(!supportGripDown){s.wheelSupportGripSuppressedUntilRelease=false;s.supportGripAutoReleaseBlocked=false;}
+    if(!supportGripDown){s.wheelSupportGripSuppressedUntilRelease=false;s.supportGripAutoReleaseBlocked=false;s.supportPropGrabRequested=false;}
     const bool cycleEquipment=s.equipmentGrip.update(supportGripDown,
         gameplay&&!objectGripCalibrationOwnsInput
             &&!s.behindHeadWheelActive
@@ -5906,6 +5907,7 @@ void updateGameplayActions(XrTime displayTime){
     // Research selection is applied by the sequential guide before objectMode.
     const bool investigateActivation=s.vrHandMenu.activationInvestigator;
     const bool freeHandClear=objectMode
+        &&kharvox::supportHandCanUseProp(s.twoHandLatched)
         &&(s.vrHandMenu.nativeResearchActive()||investigateActivation||attachmentOwnsGrab
             ||(!s.twoHandLatched&&!s.twoHandCalibrationMode
                 &&!supportGripInCaptureRange()
@@ -5984,6 +5986,9 @@ void updateGameplayActions(XrTime displayTime){
     // must not switch off nearby enumeration. Grip acquisition still
     // has its separate hand/focus/validity safety gates below.
     KharvoxCameraEnableObjectDiscovery(objectMode);
+    const bool propResearchOnly=s.vrHandMenu.nativeResearchActive()&&!s.vrHandMenu.objectGrappleActive();
+    if(gripPoseValid&&supportGripDown&&!investigateActivation&&!propResearchOnly)
+        s.supportPropGrabRequested=true;
     KharvoxCameraSetObjectGripInput(
         gripPoseValid?nativeOrigin:nullptr,
         gripPoseValid?nativeAxis:nullptr,
@@ -5998,7 +6003,7 @@ void updateGameplayActions(XrTime displayTime){
         s.vrHandMenu.objectMeleeActive()?testNativeMeleeDown:ordinaryNativeMeleeDown,
         s.vrHandMenu.effectiveDynamicSurfaceOffset(),s.vrHandMenu.activationInvestigator,
         s.vrHandMenu.releaseInvestigator,s.vrHandMenu.activeResearchMask,s.vrHandMenu.activeResearchTestMask,
-        s.vrHandMenu.nativeResearchActive()&&!s.vrHandMenu.objectGrappleActive(),
+        propResearchOnly,
         s.leftStick.x,s.leftStick.y,gripPoseValid?bodyOrigin:nullptr);
     if(gripPoseValid&&objectHeld){
         KharvoxCameraSetObjectGripCalibration(
