@@ -3,6 +3,7 @@
 #include <array>
 #include <algorithm>
 #include <cstdint>
+#include <random>
 namespace kharvox {
 struct PhysicalPunchMotion {float speed{};bool valid{};};
 inline PhysicalPunchMotion classifyPhysicalPunch(float x,float y,float z,float threshold){
@@ -67,8 +68,11 @@ inline bool calibratedPunchDirection(const PunchDirectionProfile& p,PunchVec pos
     return false;
 }
 // One target sequence, either physical hand. Trigger owns the entire stroke.
+inline constexpr std::array<int,punchTargetCount> punchMirrorTargets{{0,1,4,3,2,5,12,11,10,9,8,7,6}};
 struct PunchCalibrationDraft {
     int sample{},radius{punchRingMaxRadius},activeHand{-1};
+    std::array<PunchTarget,punchTargetCount> targets{punchTargets};
+    std::array<int,punchTargetCount> order{{0,1,2,3,4,5,6,7,8,9,10,11,12}};
     bool tracked{},awaitTriggerRelease{};
     PunchVec start{},furthest{},previous{};
     float peak{},maxTravel{},outwardPath{};
@@ -78,6 +82,21 @@ struct PunchCalibrationDraft {
     std::array<int,punchTargetCount> hands{};
     std::array<float,punchTargetCount> speeds{};
 };
+// Randomised mirrored sectors retain directional coverage and canonical sample slots.
+inline void randomizePunchTargets(PunchCalibrationDraft& d,std::uint32_t seed){
+    std::mt19937 rng(seed);
+    std::uniform_real_distribution<float> jitter(-.10f,.10f);
+    for(int i=0;i<punchTargetCount;++i){
+        const int other=punchMirrorTargets[i];if(other<i)continue;
+        auto t=punchTargets[i];t.x+=other==i?0.f:jitter();t.y+=jitter();
+        const float radius=std::hypot(t.x,t.y);if(radius>.96f){t.x*=.96f/radius;t.y*=.96f/radius;}
+        d.targets[i]=t;d.targets[other]={-t.x,t.y};
+    }
+    auto separated=[&]{for(int i=1;i<punchTargetCount;++i){const auto a=d.targets[d.order[i-1]],b=d.targets[d.order[i]];if(std::hypot(a.x-b.x,a.y-b.y)<.35f)return false;}return true;};
+    for(int tries=0;tries<512;++tries){std::shuffle(d.order.begin(),d.order.end(),rng);if(separated())return;}
+    // Preserve a non-repeating, well-spaced traversal if random retries fail.
+    d.order={{0,5,9,6,10,7,11,8,12,2,4,1,3}};
+}
 // Require a deliberate arm stroke, not wrist flicks. Track displacement
 // from the initial grip position, not merely controller velocity.
 inline constexpr float punchMinTravel=.20f;
@@ -135,18 +154,17 @@ inline PunchCaptureResult punchCalibrationObserve(PunchCalibrationDraft& d,Punch
     if(d.peak<punchMinOutwardSpeed)return punchCalibrationFinish(d,R::TooSlow);
     if(!punchSampleValid(q)||d.maxTravel/std::max(d.outwardPath,d.maxTravel)<punchMinStraightness)
         return punchCalibrationFinish(d,R::WrongDirection);
-    d.samples[d.sample]=q;d.hands[d.sample]=d.activeHand;d.speeds[d.sample]=d.peak;++d.sample;
+    const int slot=d.order[d.sample];d.samples[slot]=q;d.hands[slot]=d.activeHand;d.speeds[d.sample]=d.peak;++d.sample;
     return punchCalibrationFinish(d,R::Accepted);
 }
 inline void punchCalibrationUndo(PunchCalibrationDraft& d){
     punchCalibrationCancelStroke(d);
     if(d.sample<=0)return;
-    --d.sample;d.samples[d.sample]={};d.hands[d.sample]=0;d.speeds[d.sample]=0.f;
+    --d.sample;const int slot=d.order[d.sample];d.samples[slot]={};d.hands[slot]=0;d.speeds[d.sample]=0.f;
 }
 inline PunchDirectionSample mirrorPunchSample(PunchDirectionSample q){
     q.position.x=-q.position.x;q.direction.x=-q.direction.x;return q;
 }
-inline constexpr std::array<int,punchTargetCount> punchMirrorTargets{{0,1,4,3,2,5,12,11,10,9,8,7,6}};
 inline std::array<PunchDirectionProfile,2> punchCalibrationProfiles(const PunchCalibrationDraft& d){
     std::array<PunchDirectionProfile,2> profiles{};
     if(d.sample!=punchTargetCount)return profiles;
