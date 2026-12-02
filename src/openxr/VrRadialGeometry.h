@@ -80,8 +80,8 @@ struct RadialDevUnlock {
 };
 
 constexpr int calibrationGuideTop=112;
-constexpr int discButtonX=608,discButtonY=calibrationGuideTop+5,discButtonW=36,discButtonH=32;
-constexpr int discPlusX=discButtonX+140;
+constexpr int discButtonX=728,discButtonY=calibrationGuideTop+5,discButtonW=30,discButtonH=32;
+constexpr int discPlusX=discButtonX+100;
 inline constexpr int holsterDiscAction(float x,float y) noexcept {
     if(y<discButtonY||y>=discButtonY+discButtonH)return 0;
     if(x>=discButtonX&&x<discButtonX+discButtonW)return -1;
