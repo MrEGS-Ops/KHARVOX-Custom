@@ -4,6 +4,25 @@
 #include <cmath>
 namespace kharvox::torsoResearch {
 using Axis=std::array<float,9>;
+// December 3 captured evidence, not a validated torso or joint.
+inline constexpr std::array<unsigned,4> retainedInlineOffsets{20488u,20512u,77532u,20524u};
+inline constexpr bool retainedInline(unsigned offset,unsigned stride) noexcept {
+    if(stride!=3)return false;
+    for(unsigned lead:retainedInlineOffsets)if(offset==lead)return true;
+    return false;
+}
+struct CameraComparison {
+    float totalError{},peakCandidate{},peakCamera{};
+    unsigned samples{};
+    void add(float candidate,float camera) noexcept {
+        if(!std::isfinite(candidate)||!std::isfinite(camera))return;
+        totalError+=std::abs(candidate-camera);
+        peakCandidate=std::max(peakCandidate,candidate);
+        peakCamera=std::max(peakCamera,camera);++samples;
+    }
+    float meanError() const noexcept {return samples?totalError/float(samples):0.f;}
+};
+inline constexpr unsigned focusedSteps=5;
 inline bool rotation(const Axis& a) noexcept {
     for(float v:a)if(!std::isfinite(v)||std::abs(v)>1.05f)return false;
     for(unsigned i=0;i<3;++i)for(unsigned j=i;j<3;++j){
