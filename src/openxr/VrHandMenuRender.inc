@@ -749,6 +749,7 @@ void paintVrHandMenu() {
             const auto& opts=radialGroups[m.radialCategory].settings;
             const int w=radialPanelWidth,h=radialRowHeight,side=radialControlWidth;
             for(int i=0;i<int(opts.size());++i){
+                if(m.radialCategory==radialWeaponGripIndex&&i==1&&!m.radialGripReleaseOpen)continue;
                 const auto& option=opts[i];
                 const int y=radialRowY(m.radialCategory,i),target=radialRowTarget+i*3;
                 const bool hot=m.hovered>=target&&m.hovered<target+3;
