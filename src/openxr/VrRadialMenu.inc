@@ -37,7 +37,7 @@ int radialTarget(float x,float y){
     const int category=s.vrHandMenu.radialCategory;
     const int count=kharvox::radialHasFlyout(category)
         ?int(radialGroups[category].settings.size()):0;
-    return kharvox::radialHit(x,y,category,count);
+    return kharvox::radialHit(x,y,category,count,s.vrHandMenu.radialGripReleaseOpen);
 }
 int radialInteractiveTarget(int hit){
     const auto& m=s.vrHandMenu;
@@ -46,6 +46,7 @@ int radialInteractiveTarget(int hit){
     const int part=(hit-kharvox::radialRowTarget)%3;
     if(!kharvox::radialHasFlyout(m.radialCategory)
         ||row<0||row>=int(radialGroups[m.radialCategory].settings.size()))return -1;
+    if(m.radialCategory==kharvox::radialWeaponGripIndex&&row==1&&!m.radialGripReleaseOpen)return -1;
     const auto control=radialGroups[m.radialCategory].settings[row].control;
     if(control==RadialControl::Stepper||m.radialResetRow==row)
         return part==1?-1:hit;
@@ -56,6 +57,7 @@ void openCalibrationWheel(){
     if(m.weaponCalibrationStage)finishVrWeaponSequence();
     m.mode=kharvox::VrHandMenuMode::Menu;
     m.page=kharvox::VrMenuPage::WeaponGrip;
+    m.radialGripReleaseOpen=false;
     KharvoxHudResetWeaponWheelPresentation();
     m.calibrationWheel=true;
     m.calibrationWheelLeft=s.weaponHandLeft;
@@ -69,6 +71,8 @@ void openCalibrationWheel(){
 void radialInput(int hit,bool click,bool rightGrip){
     using namespace kharvox;
     auto& m=s.vrHandMenu;
+    m.radialGripReleaseOpen=m.radialCategory==radialWeaponGripIndex
+        &&radialGripReleaseHover(m.cursorX,m.cursorY,m.radialGripReleaseOpen);
     const bool center=hit==radialCenter;
     const bool openDev=m.radialDevUnlock.update(center,rightGrip,click);
     if(hit<100||hit>=100+radialCategoryCount)m.suppressedCategory=-1;
@@ -96,11 +100,13 @@ void radialInput(int hit,bool click,bool rightGrip){
         }else if(click&&m.radialPinned&&m.radialCategory==i){
             m.radialPinned=false;
             m.radialCategory=-1;
+            m.radialGripReleaseOpen=false;
             if(m.radialResetRow>=0)m.message.clear();
             m.radialResetRow=-1;
             m.suppressedCategory=i;
         }else if(i!=m.suppressedCategory&&radialHasFlyout(i)&&(click||!m.radialPinned)){
             if(m.radialCategory!=i){
+                m.radialGripReleaseOpen=false;
                 if(m.radialResetRow>=0)m.message.clear();
                 m.radialResetRow=-1;
             }
