@@ -134,7 +134,7 @@ struct VrLiveSettings {
     float crouchStandDelta{0.f};
     float crouchLoweredDelta{-0.56f};
     bool crouchStandSaved{},crouchLoweredSaved{};
-    int supportReleaseCm{20}; // outward extra distance, 0 = disabled
+    int supportReleaseCm{15}; // outward extra distance, 0 = disabled
     bool gaussRequireTwoHandFire{true}; // Gauss trigger needs BOTH physical Grips and an acquired support point
     int gloryKillHz{40}; // KILLTIME factory default; 0 in legacy saves still inherits launcher Hz
     float smoothTurnSpeedDegreesPerSec{0.f}; // 0 inherits the desktop launcher speed
