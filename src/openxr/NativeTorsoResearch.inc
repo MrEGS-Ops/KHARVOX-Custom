@@ -4,6 +4,9 @@ struct NativeTorsoCandidate {
     kharvox::torsoResearch::Axis baseline{},latest{};
     std::array<float,3> translation{},translationBase{};
     std::array<float,7> peakTranslation{};
+    std::array<kharvox::torsoResearch::CameraComparison,7> cameraComparison{};
+    kharvox::torsoResearch::Axis cameraBaseline{};
+    bool cameraBaselineValid{};
     unsigned stage{99};std::uint64_t identity{};
     std::string type;unsigned link{},offset{},stride{};
 };
@@ -16,8 +19,10 @@ struct NativeTorsoResearch {
     std::uint64_t last{},generation{},owner{};
     float yaw{},pitch{},height{},peakYaw{},peakPitch{},peakHeight{},stickPeak{},movePeak{};
     bool baseline{},armed{};
+    kharvox::torsoResearch::Axis cameraAxis{};bool cameraAxisValid{};
 };
 NativeTorsoResearch nativeTorso{};
+bool nativeTorsoFocused(){return s.vrHandMenu.allInvestigations;}
 bool nativeTorsoAdaptive(){
     const auto& m=s.vrHandMenu;
     return m.manualResearchGroup==18&&!m.anchorComparisonActive&&!m.anchorFreePlay;
@@ -57,13 +62,14 @@ void nativeTorsoBegin(unsigned stage){
     if(stage==0)nativeTorso={};
     auto& n=nativeTorso;n.stage=stage;n.samples=0;n.cinematicSamples=0;n.last=0;n.baseline=false;
     n.peakYaw=n.peakPitch=n.peakHeight=n.stickPeak=n.movePeak=0;
-    for(auto& kv:n.candidates){kv.second.stage=99;if(stage<7){kv.second.evidence.count[stage]=0;kv.second.evidence.peak[stage]=0;kv.second.peakTranslation[stage]=0;}}
+    for(auto& kv:n.candidates){kv.second.stage=99;if(stage<7){kv.second.evidence.count[stage]=0;kv.second.evidence.peak[stage]=0;kv.second.peakTranslation[stage]=0;kv.second.cameraComparison[stage]={};kv.second.cameraBaselineValid=false;}}
 }
 template<std::size_t N> void nativeTorsoScan(const std::array<unsigned char,N>& bytes,unsigned link,std::uintptr_t identity,const std::string& type,unsigned extent=N,bool jointArray=false){
     auto& n=nativeTorso;const auto stage=n.stage;if(stage>=7)return;
     extent=std::min<unsigned>(extent,static_cast<unsigned>(N));
     for(unsigned stride:{3u,4u})for(unsigned off=0;off+(stride*2+3)*4<=extent;off+=jointArray?48:4){
         if(jointArray&&stride!=4)break;
+        if(nativeTorsoFocused()&&link==0xffffffffu&&!kharvox::torsoResearch::retainedInline(off,stride))continue;
         kharvox::torsoResearch::Axis a{};
         for(unsigned row=0;row<3;++row)std::memcpy(a.data()+row*3,bytes.data()+off+row*stride*4,12);
         if(!kharvox::torsoResearch::rotation(a))continue;
@@ -75,13 +81,21 @@ template<std::size_t N> void nativeTorsoScan(const std::array<unsigned char,N>& 
             it=n.candidates.emplace(key,std::move(c)).first;
         }
         auto& c=it->second;
-        if(c.identity!=identity){c.evidence={};c.peakTranslation={};c.evidence.typed=link!=0xffffffffu;c.identity=identity;c.stage=99;}
+        if(c.identity!=identity){c.evidence={};c.peakTranslation={};c.cameraComparison={};c.cameraBaselineValid=false;c.evidence.typed=link!=0xffffffffu;c.identity=identity;c.stage=99;}
         std::array<float,3> pos{};bool posOk=stride==4&&off+48<=extent;
         if(posOk)for(unsigned j=0;j<3;++j){std::memcpy(&pos[j],bytes.data()+off+(j*4+3)*4,4);posOk=posOk&&std::isfinite(pos[j])&&std::abs(pos[j])<1000000.f;}
-        if(c.stage!=stage){c.stage=stage;c.baseline=a;c.translationBase=pos;c.evidence.count[stage]=0;c.evidence.peak[stage]=0;c.peakTranslation[stage]=0;}
+        if(c.stage!=stage){c.stage=stage;c.baseline=a;c.translationBase=pos;c.evidence.count[stage]=0;c.evidence.peak[stage]=0;c.peakTranslation[stage]=0;c.cameraComparison[stage]={};c.cameraBaselineValid=false;}
         if(posOk){c.translation=pos;float d2=0;for(unsigned j=0;j<3;++j){const float d=pos[j]-c.translationBase[j];d2+=d*d;}c.peakTranslation[stage]=std::max(c.peakTranslation[stage],std::sqrt(d2));}
         c.latest=a;++c.evidence.count[stage];
-        c.evidence.peak[stage]=std::max(c.evidence.peak[stage],kharvox::torsoResearch::change(c.baseline,a));
+        const float motion=kharvox::torsoResearch::change(c.baseline,a);
+        c.evidence.peak[stage]=std::max(c.evidence.peak[stage],motion);
+        if(n.cameraAxisValid){
+            if(!c.cameraBaselineValid&&c.evidence.count[stage]==1){
+                c.cameraBaseline=n.cameraAxis;c.cameraBaselineValid=true;
+            }
+            if(c.cameraBaselineValid)c.cameraComparison[stage].add(motion,
+                kharvox::torsoResearch::change(c.cameraBaseline,n.cameraAxis));
+        }
     }
 }
 void nativeTorsoRank(bool choose){
@@ -102,6 +116,18 @@ void nativeTorsoRank(bool choose){
         for(float v:c.evidence.peak)l<<v<<',';l<<" samples=";for(auto v:c.evidence.count)l<<v<<',';
         l<<" matrix=";for(float v:c.latest)l<<v<<',';l<<" translation=";for(float v:c.translation)l<<v<<',';
         l<<" translation_peak=";for(float v:c.peakTranslation)l<<v<<',';log(l.str());
+    }
+    // Log the four retained leads even if their ranking drops to zero.
+    for(unsigned off:kharvox::torsoResearch::retainedInlineOffsets){
+        const auto key=(std::uint64_t(0xffffffffu)<<32)|(std::uint64_t(off)<<1);
+        const auto it=n.candidates.find(key);
+        if(it==n.candidates.end()){log("[GUIDED-TEST] [NATIVE-TORSO] retained_lead="+std::to_string(off)+" unavailable=1");continue;}
+        if(n.stage>=7)continue;
+        const auto& c=it->second;const auto& cmp=c.cameraComparison[n.stage];
+        log("[GUIDED-TEST] [NATIVE-TORSO] retained_lead="+std::to_string(off)
+            +" stage="+std::to_string(n.stage)+" candidate_peak="+std::to_string(c.evidence.peak[n.stage])
+            +" paired_samples="+std::to_string(cmp.samples)+" camera_peak="+std::to_string(cmp.peakCamera)
+            +" camera_mean_motion_error="+std::to_string(cmp.meanError())+" hypothesis_only=1");
     }
     // Preserve useful partial evidence even if a lead has not met every
     // ranking requirement yet. Log only the largest changes of this stage.
@@ -140,6 +166,8 @@ void serviceNativeTorsoProbe(std::uint64_t now){
     std::array<unsigned char,0x15000> root{};
     if(!guidedReadNative(owner,root))return;
     std::uintptr_t again{};if(!nativeTorsoPlayer(base,again)||again!=owner)return;
+    float cameraOrigin[3]{};
+    n.cameraAxisValid=KharvoxCameraGetBodyPose(cameraOrigin,n.cameraAxis.data())&&kharvox::torsoResearch::rotation(n.cameraAxis);
     // Amortize pointer discovery: at most 128 candidate pointer probes per
     // 200ms sample. Revalidate links before using them; bounded depth one.
     for(unsigned work=0;work<128&&n.childCount<n.childLinks.size();++work){
