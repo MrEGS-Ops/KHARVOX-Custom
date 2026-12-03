@@ -1,5 +1,7 @@
 #include "../src/openxr/VrHandMenuPolicy.h"
 #include "../src/openxr/ManualCrouchPolicy.h"
+#include "../src/openxr/TorsoResearchPolicy.h"
+#include "../src/openxr/HeadshotResearchPolicy.h"
 #include "../src/hud/CampaignDeathCounterPolicy.h"
 #include "../src/hud/CampaignStatsPolicy.h"
 #include "../src/hud/LevelStatsPolicy.h"
@@ -9,6 +11,17 @@
 #include <cassert>
 int main(){
     using namespace kharvox;
+    assert(torsoResearch::retainedInline(20488,3)&&torsoResearch::retainedInline(77532,3));
+    assert(!torsoResearch::retainedInline(20488,4)&&!torsoResearch::retainedInline(0,3));
+    torsoResearch::CameraComparison cameraCmp{};cameraCmp.add(30.f,28.f);cameraCmp.add(0.f,10.f);
+    assert(cameraCmp.samples==2&&cameraCmp.meanError()==6.f&&cameraCmp.peakCamera==28.f);
+    assert(headshotResearch::eventWindowMatches(10,15,16,2,true));
+    assert(!headshotResearch::eventWindowMatches(10,15,16,0,true));
+    assert(!headshotResearch::eventWindowMatches(10,15,16,2,false));
+    assert(headshotResearch::eventWindowMatches(10,99,10,1,false));
+    assert(!headshotResearch::eventSettled(true,100,1099)&&headshotResearch::eventSettled(true,100,1100));
+    assert(!headshotResearch::extraTrial(0,0x7f)&&headshotResearch::extraTrial(2,0x7f));
+    assert(!headshotResearch::extraTrial(2,0x3f));
     assert(vrLiveZoneSaveLeft(VrLiveCapture::HipLeft));
     assert(vrLiveZoneSaveLeft(VrLiveCapture::WheelLeft));
     assert(!vrLiveZoneSaveLeft(VrLiveCapture::HipRight));
