@@ -39,7 +39,7 @@ std::vector<VrLiveMenuEntry> activeVrMenuEntries(){
         rows.push_back({"Experimental Features",VrLiveMod::Other,
             s.vrHandMenu.objectDiscovery.enabled,D::Experimental});
         rows.push_back({"Kick & Grab",VrLiveMod::Other,
-            s.vrHandMenu.objectGrappleActive()||s.vrHandMenu.objectMeleeActive(),D::GrappleAnchor});
+            s.vrHandMenu.objectGrappleActive(),D::GrappleAnchor});
         rows.push_back({"Native Interaction Research Suite",VrLiveMod::Other,s.vrHandMenu.nativeResearchActive(),D::NativeInteractionResearch});
 #endif
 #if !KHARVOX_EXPERIMENTAL_WORLD_GRAB
