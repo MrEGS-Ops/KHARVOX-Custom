@@ -538,7 +538,14 @@ bool objectDiscoveryReleaseToGravity(ObjectDiscoveryNativeRecord& item,bool wake
 void objectDiscoveryReleaseNative(const char* reason="context_or_follow_failure") {
     if(objectDiscoveryHeld.active&&objectDiscoveryHeld.nativeFollowConfirmed){
 #if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-        if(std::strcmp(reason,"grip_up")==0)nativeGuidedReleaseCount.fetch_add(1,std::memory_order_release);
+        if(std::strcmp(reason,"grip_up")==0){
+            nativeGuidedReleaseCount.fetch_add(1,std::memory_order_release);
+            if(nativeInvestigationMask.load(std::memory_order_acquire)&8u){
+                std::lock_guard<std::mutex> lock(nativePropResearchMutex);
+                auto& p=nativeHeldPropResearchSample;++p.serial;p.handle=objectDiscoveryHeld.handle;
+                p.generation=objectDiscoveryHeld.generation;p.at=GetTickCount64();p.flags=64u;
+            }
+        }
 #endif
         if(auto* item=objectDiscoveryNativeByHandle(objectDiscoveryHeld.handle)){
             if(item->generation==objectDiscoveryHeld.generation){

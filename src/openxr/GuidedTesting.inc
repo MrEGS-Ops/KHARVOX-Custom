@@ -4,7 +4,7 @@ struct GuidedStep {const char* text;unsigned event;};
 struct GuidedPlan {const char* title;std::array<GuidedStep,12> steps;unsigned count;};
 unsigned headshotPlanCount=kharvox::headshotResearch::baseSteps;
 unsigned propFollowupFlags{};
-enum GuidedEvent:unsigned {GuideScan,GuideMotion,GuideGrip,GuideHold,GuideRelease,GuideCollect,GuideMelee,GuideHorizontal,GuideVertical,GuideManual};
+enum GuidedEvent:unsigned {GuideHold,GuideRelease,GuideCollect,GuideHorizontal,GuideVertical,GuideManual};
 GuidedPlan guidedPlan(unsigned id){
     using S=GuidedStep;
     if(id==17)return {"HEADSHOT COUNTER / VALIDATION",{{S{"Kill ONE demon using body hits only, then RECORD.",GuideManual},
@@ -53,7 +53,7 @@ struct GuidedRun {
     KharvoxPropResearchSample propObserved{};
     unsigned completedGroups{},partialGroups{},skippedGroups{};
     unsigned long long generation{},stepStart{},lastTick{},elapsed{},completeAt{},lastSample{};
-    bool priorGrip{},priorMelee{},held{},observed{};
+    bool observed{};
     std::string previous,detail;
     bool baselineReady{},sampleValid{},generationChanged{},bodyReferenceValid{};
     unsigned stableMs{},bodyPhase{},hipBase{},wheelBase{};
@@ -134,7 +134,8 @@ void guidedStopAll(){
     m.allInvestigations=false;m.manualResearchGroup=0;m.anchorFreePlay=false;
     m.nativeResearchMask=0;m.nativeResearchTestMask=0;
     m.activeResearchMask=0;m.activeResearchTestMask=0;
-    m.researchQueueRunning=false;m.activationInvestigator=false;m.releaseInvestigator=false;
+    m.researchQueueRunning=false;m.activationInvestigator=false;
+    nativeTorso={};
     m.guidedTestingEnabled=false;m.guidedCommand=0;guidedRun={};
 }
 void guidedStartAll(){
@@ -235,7 +236,6 @@ void guidedApplyResearchSelection(bool gameplay){
         else m.activeResearchTestMask=m.allInvestigations?bit:(m.nativeResearchTestMask&bit);
     }
     m.activationInvestigator=((m.activeResearchMask|m.activeResearchTestMask)&4u)!=0;
-    m.releaseInvestigator=false; // natural release confirmed; bit 8 now collects anchor movement
 }
 bool guidedResponseVisible(){
     return guidedOverlayVisible()&&!guidedRun.completeAt&&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed&&!s.objectGripCalibrating;
@@ -397,7 +397,7 @@ bool guidedBodySample(bool rightGripDown,bool leftGripDown){
     log("[GUIDED-TEST] [BODY-MOTION] speed_deg_s="+std::to_string(g.bodySpeed)+" error_deg="+std::to_string(g.bodyError)+" peak_speed="+std::to_string(g.bodyMaxSpeed)+" peak_error="+std::to_string(g.bodyMaxError)+" motion_to_zone_ms="+std::to_string(g.bodyDelayMs)+" phase="+std::to_string(g.bodyPhase));
     return actionEvidence;
 }
-void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObjectGripFeedback& feedback,unsigned long long generation,bool rightGripDown,bool leftGripDown){
+void guidedTick(bool gameplay,bool held,const KharvoxObjectGripFeedback& feedback,unsigned long long generation,bool rightGripDown,bool leftGripDown){
     auto& g=guidedRun;auto& m=s.vrHandMenu;
     const auto now=GetTickCount64();
     const auto evidence=KharvoxCameraGuidedEvidence();
@@ -405,9 +405,17 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
         if(m.allInvestigations){
             g.generation=generation;
             if(g.id==17){g.generationChanged=true;g.lastSample=0;g.sampleAt=0;}
-            else if(g.id<19&&!g.completeAt){guidedBeginStep(evidence,now);g.previous="Level changed; repeat current step";}
+            else if(g.id<19&&!g.completeAt){
+                if(g.id==6||g.id==8||g.id==18){g.step=0;g.capturedSteps=g.skippedSteps=0;}
+                guidedBeginStep(evidence,now);g.previous="Level changed; repeat identity-dependent evidence";
+            }
             log("[GUIDED-TEST] master generation changed; queue progress retained");
-        }else if(g.id>=17&&g.id<19&&m.manualResearchGroup==g.id){log("[GUIDED-TEST] manual generation changed; preserve step");g.generation=generation;g.generationChanged=true;g.lastSample=0;g.sampleAt=0;}else{g={};g.generation=generation;}
+        }else if(g.id>=17&&g.id<19&&m.manualResearchGroup==g.id){
+            g.generation=generation;
+            if(g.id==18&&nativeTorsoAdaptive()&&!g.completeAt){g.step=0;g.capturedSteps=g.skippedSteps=0;guidedBeginStep(evidence,now);}
+            else{g.generationChanged=true;g.lastSample=0;g.sampleAt=0;}
+            log("[GUIDED-TEST] manual generation changed; identity recheck required");
+        }else{g={};g.generation=generation;}
     }
     if(!m.allInvestigations&&!m.manualResearchGroup&&!(m.nativeResearchMask|m.nativeResearchTestMask)){g={};g.generation=generation;m.guidedCommand=0;return;}
     const unsigned mask=guidedEnabledMask();
@@ -418,7 +426,7 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
     const bool playable=gameplay&&m.mode==kharvox::VrHandMenuMode::Closed&&!s.objectGripCalibrating;
     const auto dt=playable&&g.lastTick&&now>=g.lastTick?std::min(250ULL,now-g.lastTick):0ULL;
     g.lastTick=now;
-    if(!playable){g.sampleAt=0;g.angleHoldAt=0;g.angleInside=false;return;}
+    if(!playable){g.sampleAt=0;g.angleHoldAt=0;g.angleInside=false;if(!g.baselineReady)g.headshotStableSince=0;return;}
     if(g.id>=19||(g.completeAt&&now-g.completeAt>=4000)){
         if(m.allInvestigations&&g.completeAt&&!(allInvestigationMask&~g.finished)){guidedStopAll();return;}
         g.id=99;g.completeAt=0;
@@ -469,7 +477,7 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
                 &&(!g.propFirstHandle||p.handle==g.propFirstHandle)
                 &&std::abs(g.step==1?p.moveY:p.moveX)>.15f;
             if(observed)g.propObserved=p;
-        }else if(g.step==3)observed=!held&&evidence.releaseCount!=g.releaseBase;
+        }else if(g.step==3){observed=!held&&p.serial!=g.heldSerialBase&&p.generation==generation&&p.at>=g.stepStart&&(p.flags&64u)&&(!g.propFirstHandle||p.handle==g.propFirstHandle);if(observed)g.propObserved=p;}
         g.previous=observed?"Motion or release captured; select NEXT":"Waiting for native held-object evidence";
     }else if(event==GuideManual){if(g.id==18&&nativeTorsoAdaptive()){
         const auto& n=nativeTorso;g.baselineReady=n.samples>=10;
@@ -479,25 +487,14 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
         g.previous=observed?"Motion sampled; RECORD when complete":"Collecting native transform candidates";
         g.detail="Samples "+std::to_string(n.samples)+" | Candidates "+std::to_string(n.candidates.size());
     }else if(g.id==18)observed=guidedBodySample(rightGripDown,leftGripDown);else if(!g.lastSample||now-g.lastSample>=250||command==3){const bool first=!g.lastSample;g.lastSample=now;observed=guidedKillSample(first);}}
-    else if(event==GuideGrip)observed=grip;
     else if(event==GuideHold)observed=held&&feedback.nativeMotionVerified;
     else if(event==GuideRelease)observed=evidence.releaseCount!=g.releaseBase;
-    else if(event==GuideMelee)observed=melee&&!g.priorMelee;
     else if(event==GuideHorizontal)observed=evidence.horizontalMotion!=g.horizontalBase;
     else if(event==GuideVertical)observed=evidence.verticalMotion!=g.verticalBase;
     else if(event==GuideCollect){
         const unsigned group=(g.id-5)%6;
         observed=evidence.collect[group]!=g.evidenceBase;
-    }else if((event==GuideScan||event==GuideMotion)&&(!g.lastSample||now-g.lastSample>=100)){
-        g.lastSample=now;KharvoxObjectDiscoverySnapshot snapshot{};
-        if(KharvoxCameraReadObjectDiscovery(snapshot)&&snapshot.generation==generation)
-            for(unsigned j=0;j<snapshot.count&&j<snapshot.candidates.size();++j){
-                const auto& item=snapshot.candidates[j];
-                if(item.observedAtMs>g.stepStart&&now>=item.observedAtMs&&now-item.observedAtMs<500
-                    &&(event==GuideScan||item.nativeMovedAtMs>g.stepStart)){observed=true;break;}
-            }
     }
-    g.priorGrip=grip;g.priorMelee=melee;g.held=held;
     // A capture is sticky until the user advances. Native observers keep
     // running, including after a miss or an unsuccessful action.
     if(event==GuideCollect&&g.id>=5&&g.id<17&&g.id!=6&&g.id!=8&&evidence.collect[(g.id-5)%6]!=g.evidenceBase)observed=true;
@@ -517,7 +514,7 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
         if(g.id>=17){if(g.id==18)guidedRestoreAnchor();m.manualResearchGroup=0;g.finished|=g.activeMask;g.queued=0;g.id=99;g.completeAt=0;return;}
         m.nativeResearchMask=0;m.nativeResearchTestMask=0;
         m.activeResearchMask=0;m.activeResearchTestMask=0;m.researchQueueRunning=false;
-        m.activationInvestigator=false;m.releaseInvestigator=false;
+        m.activationInvestigator=false;
         g.finished|=g.activeMask;g.queued=0;g.id=99;g.completeAt=0;return;
     }
     if(g.id==18&&m.anchorFreePlay&&command==3){
@@ -529,7 +526,13 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
         guidedAdvance(true,evidence,now);kharvox::queuePhysicalDoublePulse(s.configSaveCues[1],now);return;
     }
     if(g.id==18&&!m.anchorFreePlay&&(!nativeTorsoAdaptive()||g.step==0)&&g.step<=6&&g.observed&&command==0){guidedAdvance(true,evidence,now);return;}
-    if(g.id==17&&command==3&&(!g.sampleValid||!g.baselineReady||g.generationChanged||g.killLast[0]-g.killBase[0]!=kharvox::headshotResearch::expectedKills(g.step)||(g.step==4&&now-g.headshotBaselineAt<3000))){log("[GUIDED-TEST] [HEADSHOT] invalid trial; retry");return;}
+    if(g.id==17&&command==3&&(!g.sampleValid||!g.baselineReady||g.generationChanged||g.killLast[0]-g.killBase[0]!=kharvox::headshotResearch::expectedKills(g.step)||(g.step==4&&now-g.headshotBaselineAt<3000))){
+        const auto delta=g.killLast[0]-g.killBase[0];
+        if(g.generationChanged||(g.baselineReady&&(delta<0||delta>kharvox::headshotResearch::expectedKills(g.step)))){
+            guidedBeginStep(evidence,now);g.previous="Invalid trial. New baseline; repeat this step.";
+        }else g.previous="Wait for baseline and expected action before RECORD";
+        log("[GUIDED-TEST] [HEADSHOT] invalid trial; retry or wait");return;
+    }
     if(g.id>=17&&command==3&&!g.observed&&!controlManual){log("[GUIDED-TEST] no action evidence; record refused");return;}
     if(controlManual&&command==3)log("[GUIDED-TEST] control action manually confirmed; intent not independently verified");
     if((g.id==6||g.id==8)&&command==3&&!g.observed){g.previous="No fresh action evidence; repeat or SKIP";return;}

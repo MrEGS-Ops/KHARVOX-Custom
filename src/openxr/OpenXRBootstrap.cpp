@@ -3799,32 +3799,6 @@ bool gunslingerTutorialVisibleInGameplay(){
 #include "VrLiveMenuLogic.inc"
 #include "GuidedTesting.inc"
 #include "VrHandMenuInput.inc"
-// Separate experimental carrier transaction. Input ownership remains with
-// the original right-hand weapon; only the weapon pose update borrows LEFT.
-#if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-struct PistolGrappleTransaction {
-    enum Phase { Idle, Equip, Melee, RestorePending, RestoreWait } phase{Idle};
-    KharvoxWeaponKind original{KharvoxWeaponKind::Unknown};
-    WORD restoreKey{};
-    XrTime deadline{},pulseStart{},restoreStarted{};
-    unsigned long long generation{};
-    unsigned attempts{};
-    bool busy() const {return phase!=Idle;}
-    bool carrier() const {return phase==Melee;}
-};
-PistolGrappleTransaction pistolGrapple;
-void pistolGrappleEndCarrier(const char* reason){
-    KharvoxWeaponSetPistolGrappleHidden(false);
-    KharvoxWeaponSetMeleeAimOverride(nullptr,nullptr);
-    if(pistolGrapple.phase==PistolGrappleTransaction::Equip
-        ||pistolGrapple.phase==PistolGrappleTransaction::Melee){
-        log(std::string("[PISTOL-GRAPPLE] carrier ended: ")+reason);
-        pistolGrapple.phase=PistolGrappleTransaction::RestorePending;
-        pistolGrapple.attempts=0;
-        s.weaponCalibrated=false;s.weaponPoseSubmitted=false;
-    }
-}
-#endif
 // One native Xbox-Y pulse per physical left-Grip hold. Object ownership
 // latches until release, so a miss, moving target or failed wake cannot
 // unexpectedly select BFG. No synthetic alternate-fire or hand transfer.
@@ -3850,28 +3824,6 @@ void updateGameplayActions(XrTime displayTime){
         bool serviced{};
         ~BfgFrameGuard(){if(!serviced){leftGripBfgHold.cancel();}}
     } bfgFrameGuard;
-#if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-    struct PistolFrameGuard {
-        bool serviced{};
-        ~PistolFrameGuard(){
-            if(!serviced)pistolGrappleEndCarrier("gameplay dispatcher early exit");
-        }
-    } pistolFrameGuard;
-
-    // Every early return (menu, tracking loss, modal UI) cancels the pose
-    // override and the pending input. The native hook also expires stale poses.
-    static XrTime objectMeleePulseStart{},objectMeleePulseUntil{},objectMeleeAimUntil{};
-    static unsigned long long objectMeleePulseGeneration{};
-    struct MeleeFrameGuard {
-        XrTime& start;XrTime& pulse;XrTime& aim;
-        bool keep{};
-        ~MeleeFrameGuard(){
-            if(keep)return;
-            start=pulse=aim=0;
-            KharvoxWeaponSetMeleeAimOverride(nullptr,nullptr);
-        }
-    } meleeFrameGuard{objectMeleePulseStart,objectMeleePulseUntil,objectMeleeAimUntil};
-#endif
     if(!s.actionsReady){
         KharvoxWeaponSetWheelPresentationActive(false);
         releaseHandFocusUseKeyboardPulse();
@@ -4299,11 +4251,7 @@ void updateGameplayActions(XrTime displayTime){
         KharvoxCameraReadObjectGrip(equipmentGripAttachment);
     const bool objectGripOwnsOffhand=kharvox::objectGripBlocksOffhandEquipment(
         gameplay,s.vrHandMenu.objectDiscoveryActive(),
-        s.objectGripWasHeld,nativeObjectAttached)
-#if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-        ||(gameplay&&pistolGrapple.busy())
-#endif
-        ;
+        s.objectGripWasHeld,nativeObjectAttached);
     // Independent vertical deadzone; never rescale X or alter turn sensitivity.
     constexpr float rightStickVerticalDeadzone=.4f;
     const float rightStickY=std::isfinite(s.rightStick.y)
@@ -4637,9 +4585,6 @@ void updateGameplayActions(XrTime displayTime){
             ||activeWeaponKind==KharvoxWeaponKind::Chaingun,
         secondaryFireGripDown,supportGripDown);
     if(s.customMods.dynamicShoulderHolster&&gameplay
-#if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-       &&!pistolGrapple.busy()
-#endif
        &&!quickHipTwoHandGuard
        &&!weaponWheelActive&&!s.behindHeadWheelActive&&!s.twoHandCalibrationMode
        &&s.trackingHeadPositionValid&&s.headZeroValid){
@@ -4749,11 +4694,7 @@ void updateGameplayActions(XrTime displayTime){
     KharvoxWeaponSetHolstered(false);
     kharvox::BackWeaponInput backWeaponInput{};
     backWeaponInput.shoulderGestureEnabled=!s.customMods.dynamicShoulderHolster;
-    backWeaponInput.gameplayActive=gameplay
-#if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-        &&!pistolGrapple.busy()
-#endif
-        ;
+    backWeaponInput.gameplayActive=gameplay;
     backWeaponInput.weaponWheelActive=weaponWheelActive;
     backWeaponInput.calibrationMode=s.twoHandCalibrationMode;
     backWeaponInput.trackingValid=backWeaponTrackingValid;
@@ -5342,145 +5283,7 @@ void updateGameplayActions(XrTime displayTime){
         displayTime<s.meleePulseUntil,
         displayTime<s.physicalPunchPulseUntil,
         displayTime>=s.usePulseUntil);
-    bool testNativeMeleeDown=false;
-    bool pistolGrappleInputLocked=false;
-#if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-    const auto meleeGeneration=KharvoxCameraLevelTransitionGeneration();
-    const bool nativeMeleeTestAllowed=gameplay&&xinputHookReady&&s.weapon6Dof
-        &&!triggerDown&&!nativeFireDown&&!weaponModDown
-        &&!ordinaryNativeMeleeDown&&!nativeUseDown
-        &&!s.dynamicShoulderHolstered
-        &&s.vrHandMenu.objectMeleeActive()
-        &&s.vrHandMenu.objectDiscoveryActive()
-        &&supportGripDown&&!s.weaponHandLeft
-        &&!s.twoHandLatched&&!s.twoHandCalibrationMode
-        &&!supportGripInCaptureRange()&&!s.behindHeadWheelActive
-        &&!weaponWheelActive&&!quickHolsterGripConsumed
-        &&!objectGripCalibrationOwnsInput&&!s.objectGripInputConsumed
-        &&!s.objectGripWasHeld&&s.leftGripController.valid
-        &&s.leftGripController.positionTracked&&s.leftController.valid
-        &&s.leftController.positionTracked&&s.headZeroValid
-        &&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed
-        &&!syncAttackActive&&!KharvoxCameraCutsceneActive()
-        &&!KharvoxCameraBossSequenceActive()
-        &&!KharvoxCameraLedgeTransitionActive();
-
-    if(!nativeMeleeTestAllowed||objectMeleePulseGeneration!=meleeGeneration){
-        if(objectMeleeAimUntil)log("[GRAPPLE-MELEE] left AIM override cancelled; normal weapon pose restored");
-        objectMeleePulseStart=objectMeleePulseUntil=objectMeleeAimUntil=0;
-    }
-    const bool testRequested=KharvoxCameraTakeObjectMeleeRequest();
-    const bool pistolMode=s.vrHandMenu.pistolGrappleEnabled;
-    if(testRequested&&!pistolMode&&!pistolGrapple.busy()){
-        if(nativeMeleeTestAllowed&&!objectMeleeAimUntil){
-            // Pre-arm the existing native 6DOF source before the JOY8 edge;
-            // keep it through the attack's expected contact window.
-            objectMeleePulseStart=displayTime+60000000LL;
-            objectMeleePulseUntil=objectMeleePulseStart+200000000LL;
-            objectMeleeAimUntil=objectMeleePulseStart+500000000LL;
-            objectMeleePulseGeneration=meleeGeneration;
-            log("[GRAPPLE-MELEE] left AIM override armed; lead=60ms pulse=200ms tail=300ms reach=2m");
-        }else log("[GRAPPLE-MELEE] request discarded: input busy or gameplay gate failed");
-    }
-    const bool meleeAimActive=!pistolMode&&!pistolGrapple.busy()&&nativeMeleeTestAllowed&&objectMeleeAimUntil
-        &&displayTime<objectMeleeAimUntil;
-    if(meleeAimActive){
-        const auto left=controllerRelativeToBodyTrackingOrigin(s.leftController);
-        const float pos[3]{-left.position.z*s.worldScale,
-            -left.position.x*s.worldScale,left.position.y*s.worldScale};
-        const float quat[4]{left.orientation.x,left.orientation.y,
-            left.orientation.z,left.orientation.w};
-        KharvoxWeaponSetMeleeAimOverride(pos,quat);
-        meleeFrameGuard.keep=true;
-        testNativeMeleeDown=displayTime>=objectMeleePulseStart
-            &&displayTime<objectMeleePulseUntil;
-        if(testNativeMeleeDown&&objectMeleePulseStart){
-            log("[GRAPPLE-MELEE] native JOY8 pulse with left AIM pose; contact not verified");
-            objectMeleePulseStart=0;
-        }
-    }else{
-        if(objectMeleeAimUntil)log("[GRAPPLE-MELEE] left AIM window ended; normal weapon pose restored");
-        objectMeleePulseStart=objectMeleePulseUntil=objectMeleeAimUntil=0;
-        KharvoxWeaponSetMeleeAimOverride(nullptr,nullptr);
-    }
-    // The second mode uses the very same native number-row selector as
-    // Quick Hip. Do not fire until the renderer acknowledges actual Pistol.
-    using PG=PistolGrappleTransaction;
-    auto& pg=pistolGrapple;
-    pistolFrameGuard.serviced=true;
-    if(pg.busy()&&pg.generation!=meleeGeneration){
-        pistolGrappleEndCarrier("level changed; stale restore discarded");
-        pg={};
-    }
-    const bool restoreContext=gameplay&&xinputHookReady&&!weaponWheelActive
-        &&!s.behindHeadWheelActive&&!syncAttackActive
-        &&!KharvoxCameraCutsceneActive()&&!KharvoxCameraBossSequenceActive()
-        &&!KharvoxCameraLedgeTransitionActive()
-        &&s.vrHandMenu.mode==kharvox::VrHandMenuMode::Closed;
-    const auto equipped=KharvoxWeaponCurrentKind();
-    if(testRequested&&pistolMode&&!pg.busy()){
-        const WORD originalKey=kharvox::backWeaponKeyboardVirtualKey(backWeaponKindFromActive(equipped));
-        if(nativeMeleeTestAllowed&&!s.quickHipPendingTransfer.active&&originalKey
-            &&KharvoxWeaponGetAmmoState(KharvoxWeaponKind::Pistol)!=KharvoxWeaponAmmoState::Unavailable){
-            pg.original=equipped;pg.restoreKey=originalKey;pg.generation=meleeGeneration;
-            pg.phase=PG::Equip;pg.deadline=displayTime+950000000LL;
-            if(equipped==KharvoxWeaponKind::Pistol||
-                startBackWeaponKeyboardPulse(kharvox::backWeaponKeyboardVirtualKey(kharvox::BackWeaponKind::Pistol),displayTime)){
-                log(std::string("[PISTOL-GRAPPLE] equip request; restore=")+KharvoxWeaponKindKey(equipped));
-            }else pistolGrappleEndCarrier("pistol hotkey failed");
-        }else log("[PISTOL-GRAPPLE] request rejected: busy, unsupported restore weapon, or pistol unavailable");
-    }
-    if(pg.phase==PG::Equip||pg.phase==PG::Melee){
-        if(nativeObjectAttached||s.objectGripWasHeld)pistolGrappleEndCarrier("native grab acquired");
-        else if(!pistolMode||!nativeMeleeTestAllowed)pistolGrappleEndCarrier("released or input/context conflict");
-        else if(displayTime>=pg.deadline)pistolGrappleEndCarrier("activation deadline");
-        else if(pg.phase==PG::Equip&&equipped==KharvoxWeaponKind::Pistol){
-            pg.phase=PG::Melee;pg.pulseStart=displayTime+60000000LL;
-            pg.deadline=pg.pulseStart+500000000LL;
-            s.weaponCalibrated=false;s.weaponPoseSubmitted=false;
-            log("[PISTOL-GRAPPLE] pistol acknowledged; left-hand pose, render hidden, melee armed");
-        }else if(pg.phase==PG::Melee&&equipped!=KharvoxWeaponKind::Pistol){
-            pistolGrappleEndCarrier("unexpected weapon change");
-        }
-    }
-    if(pg.phase==PG::Equip&&equipped==KharvoxWeaponKind::Pistol)
-        KharvoxWeaponSetPistolGrappleHidden(true);
-    if(pg.phase==PG::Melee){
-        const auto left=controllerRelativeToBodyTrackingOrigin(s.leftController);
-        const float pos[3]{-left.position.z*s.worldScale,-left.position.x*s.worldScale,left.position.y*s.worldScale};
-        const float quat[4]{left.orientation.x,left.orientation.y,left.orientation.z,left.orientation.w};
-        KharvoxWeaponSetPistolGrappleHidden(true);
-        KharvoxWeaponSetMeleeAimOverride(pos,quat);
-        meleeFrameGuard.keep=true;
-        testNativeMeleeDown=displayTime>=pg.pulseStart&&displayTime<pg.pulseStart+200000000LL;
-    }
-    if(pg.phase==PG::RestorePending&&restoreContext){
-        if(pg.original==KharvoxWeaponKind::Pistol&&equipped==pg.original){
-            log("[PISTOL-GRAPPLE] original pistol retained; right-hand pose restored");pg={};
-        }else if(pg.restoreKey){
-            ++pg.attempts;
-            const bool sent=startBackWeaponKeyboardPulse(pg.restoreKey,displayTime);
-            pg.phase=PG::RestoreWait;pg.restoreStarted=displayTime;pg.deadline=displayTime+1500000000LL;
-            log(std::string("[PISTOL-GRAPPLE] original weapon restore ")+(sent?"requested":"hotkey failed"));
-        }
-    }else if(pg.phase==PG::RestoreWait){
-        if(!restoreContext){
-            pg.phase=PG::RestorePending;
-        }else if(equipped==pg.original&&displayTime>=pg.restoreStarted+150000000LL){
-            log("[PISTOL-GRAPPLE] original weapon acknowledged; right-hand pose restored");pg={};
-        }else if(displayTime>=pg.deadline){
-            if(pg.attempts<2)pg.phase=PG::RestorePending;
-            else{log("[PISTOL-GRAPPLE] RESTORE FAILED after two attempts; manual weapon selection required");pg={};}
-        }
-    }
-    // A temporary pistol may remain rendered while the restore key is in
-    // flight. Do not hide an original pistol after restoring its right pose.
-    if((pg.phase==PG::RestorePending||pg.phase==PG::RestoreWait)
-        &&pg.original!=KharvoxWeaponKind::Pistol&&equipped==KharvoxWeaponKind::Pistol)
-        KharvoxWeaponSetPistolGrappleHidden(true);
-    pistolGrappleInputLocked=pg.busy();
-#endif
-    const bool nativeMeleeDown=(!pistolGrappleInputLocked&&ordinaryNativeMeleeDown)||testNativeMeleeDown;
+    const bool nativeMeleeDown=ordinaryNativeMeleeDown;
     const bool bfgGripContext=gameplay&&xinputHookReady&&!s.weaponHandLeft
         &&s.leftGripController.valid&&s.leftGripController.positionTracked
         &&s.leftController.valid&&s.leftController.positionTracked
@@ -5488,7 +5291,7 @@ void updateGameplayActions(XrTime displayTime){
         &&!s.wheelSupportGripSuppressedUntilRelease&&!s.quickHipPendingTransfer.active
         &&!s.twoHandLatched&&!s.twoHandCalibrationMode&&!supportGripInCaptureRange()
         &&!objectGripCalibrationOwnsInput&&!s.objectGripInputConsumed
-        &&!pistolGrappleInputLocked&&!nativeMeleeDown&&!nativeUseDown
+        &&!nativeMeleeDown&&!nativeUseDown
         &&!triggerDown&&!weaponModDown&&!syncAttackActive
         &&!KharvoxCameraCutsceneActive()&&!KharvoxCameraBossSequenceActive()
         &&!KharvoxCameraLedgeTransitionActive()
@@ -5503,10 +5306,10 @@ void updateGameplayActions(XrTime displayTime){
     const bool equipmentDown=readFloatAction(
         s.weaponHandLeft?s.rightWeaponTrigger:s.leftWeaponTrigger)>.55f;
     bool gameplayEquipmentDown=gameplay&&equipmentDown
-        &&!objectGripOwnsOffhand&&!pistolGrappleInputLocked&&!(guidedTriggerOwned&&s.weaponHandLeft);
+        &&!objectGripOwnsOffhand&&!(guidedTriggerOwned&&s.weaponHandLeft);
     // Native offhand trigger remains the only grenade throw input.
-    // Holding a prop or using the temporary pistol carrier blocks it.
-    if(objectGripOwnsOffhand||pistolGrappleInputLocked){
+    // Holding a prop blocks it.
+    if(objectGripOwnsOffhand){
         s.equipmentGrip.cancel();
         s.equipmentButtonPressed=false;
     }else{
@@ -5550,11 +5353,11 @@ void updateGameplayActions(XrTime displayTime){
         const bool nativeUiRightShoulderDown=restrictedLeftHandSwap?menuSupportGripDown:menuWeaponGripDown;
         // Experimental position edits do not synthesize weapon firing.
         const bool rightTriggerDown=gameplay
-            ?(nativeFireDown&&!pistolGrappleInputLocked):(nativeUiMenu&&nativeUiRightTriggerDown);
-        const bool leftTriggerDown=(weaponModDown&&!pistolGrappleInputLocked)||(nativeUiMenu&&nativeUiLeftTriggerDown);
+            ?(nativeFireDown):(nativeUiMenu&&nativeUiRightTriggerDown);
+        const bool leftTriggerDown=(weaponModDown)||(nativeUiMenu&&nativeUiLeftTriggerDown);
         const bool rightThumbDown=nativeMeleeDown||(nativeUiMenu&&meleeDown);
         const bool leftShoulderDown=gameplayEquipmentDown||(nativeUiMenu&&nativeUiLeftShoulderDown);
-        const bool rightShoulderDown=(nativeWeaponSelectDown&&!pistolGrappleInputLocked)
+        const bool rightShoulderDown=(nativeWeaponSelectDown)
             ||(nativeUiMenu&&nativeUiRightShoulderDown);
         const bool backDown=(gameplay||nativeUiMenu)&&missionInfoDown;
         const bool yDown=backWeaponBfgPulse||leftGripBfgPulse||(nativeUiMenu&&switchWeaponModDown);
@@ -5567,10 +5370,10 @@ void updateGameplayActions(XrTime displayTime){
                 false,false,false,false,false,false);
         else
             updateVirtualButtons(rightTriggerDown,gamepadADown,gamepadBDown,
-                leftTriggerDown,rightThumbDown,nativeUseDown&&!pistolGrappleInputLocked,gamepadXDown&&!pistolGrappleInputLocked,
+                leftTriggerDown,rightThumbDown,nativeUseDown,gamepadXDown,
                 leftShoulderDown,rightShoulderDown,backDown,
-                gameplay&&switchWeaponModDown&&!pistolGrappleInputLocked,yDown&&!pistolGrappleInputLocked,pauseDown,
-                gameplay&&!objectGripOwnsOffhand&&!pistolGrappleInputLocked
+                gameplay&&switchWeaponModDown,yDown,pauseDown,
+                gameplay&&!objectGripOwnsOffhand
                     &&cycleEquipment);
     }else{
         updateVirtualButtons(false,false,false,false,false,false,false,false,false,false,false,false,false);
@@ -5618,7 +5421,7 @@ void updateGameplayActions(XrTime displayTime){
     KharvoxObjectGripFeedback objectFeedback{};
     const bool objectHeld=KharvoxCameraReadObjectGrip(objectFeedback);
     if(objectHeld)s.objectGripLastFeedbackAtMs=GetTickCount64();
-    guidedTick(gameplay,supportGripDown,ordinaryNativeMeleeDown,objectHeld,objectFeedback,discoveryGeneration,
+    guidedTick(gameplay,objectHeld,objectFeedback,discoveryGeneration,
         readFloatAction(s.rightWeaponGrip)>.55f,readFloatAction(s.leftWeaponGrip)>.55f);
     guidedApplyResearchSelection(gameplay);
     const bool objectMode=s.vrHandMenu.objectDiscoveryActive()
@@ -5878,6 +5681,7 @@ void updateGameplayActions(XrTime displayTime){
     // Research selection is applied by the sequential guide before objectMode.
     const bool investigateActivation=s.vrHandMenu.activationInvestigator;
     const bool freeHandClear=objectMode
+        &&(!s.supportGripAutoReleaseBlocked||attachmentOwnsGrab)
         &&kharvox::supportHandCanUseProp(s.twoHandLatched)
         &&(s.vrHandMenu.nativeResearchActive()||investigateActivation||attachmentOwnsGrab
             ||(!s.twoHandLatched&&!s.twoHandCalibrationMode
@@ -5970,10 +5774,9 @@ void updateGameplayActions(XrTime displayTime){
         gripPoseValid,
         s.vrHandMenu.objectGrappleActive(),
         gripPoseValid?nativeRayOrigin:nullptr,
-        s.vrHandMenu.objectMeleeActive(),
-        s.vrHandMenu.objectMeleeActive()?testNativeMeleeDown:ordinaryNativeMeleeDown,
+        false,ordinaryNativeMeleeDown,
         s.vrHandMenu.effectiveDynamicSurfaceOffset(),s.vrHandMenu.activationInvestigator,
-        s.vrHandMenu.releaseInvestigator,s.vrHandMenu.activeResearchMask,s.vrHandMenu.activeResearchTestMask,
+        false,s.vrHandMenu.activeResearchMask,s.vrHandMenu.activeResearchTestMask,
         propResearchOnly,
         s.leftStick.x,s.leftStick.y,gripPoseValid?bodyOrigin:nullptr);
     if(gripPoseValid&&objectHeld){
@@ -6101,18 +5904,7 @@ void updateGameplayActions(XrTime displayTime){
     // native sync_noAdaptiveTick bypass for fast kills. Keep only Boxing
     // Guard's separate, opt-in time dilation, never overriding kill timing.
     KharvoxCameraSetGloryKillTimescaleOverride(0.f);
-#if KHARVOX_EXPERIMENTAL_WORLD_GRAB
-    if(pistolGrapple.carrier()){
-        // Only the native weapon-pose submission borrows LEFT ownership.
-        // All input, grapple acquisition, and holster routing above retain
-        // their original physical hand roles, including the held left Grip.
-        const bool previous=s.weaponHandLeft;
-        s.weaponHandLeft=true;
-        updateWeapon6Dof();
-        s.weaponHandLeft=previous;
-    }else
-#endif
-        updateWeapon6Dof();
+    updateWeapon6Dof();
 }
 bool createGameplayActions(){
     s.leftHanded=environmentEnabled("KHARVOX_LEFT_HANDED");

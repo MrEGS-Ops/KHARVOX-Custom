@@ -607,7 +607,6 @@ struct VrHandMenuState {
     std::uint64_t grabLaserEditAt{};
     GrappleAnchorSettings grappleAnchor{};
     bool objectMeleeActivation{}; // original path, session only
-    bool pistolGrappleEnabled{}; // separate experimental variant, session only
     unsigned nativeResearchMask{},nativeResearchTestMask{}; // selected queue
     unsigned activeResearchMask{},activeResearchTestMask{}; // one running group
     bool researchQueueRunning{};
@@ -626,7 +625,6 @@ struct VrHandMenuState {
     unsigned guidedCommand{}; // 2 skip, 3 next, 5 end investigation
     bool nativeResearchActive() const noexcept {return (activeResearchMask|activeResearchTestMask)!=0;}
     bool activationInvestigator{}; // session-only passive native wake investigation
-    bool releaseInvestigator{}; // session-only observer, can coexist with grabs
     bool dynamicSurfaceOffset{}; // independent kick-only experiment, session only
     bool effectiveDynamicSurfaceOffset() const noexcept {
         return researchQueueRunning?((activeResearchMask|activeResearchTestMask)&8u)!=0:dynamicSurfaceOffset;
@@ -634,11 +632,8 @@ struct VrHandMenuState {
     bool objectGrappleActive() const noexcept {
         return !activationInvestigator&&(researchQueueRunning?((activeResearchMask|activeResearchTestMask)&8u)!=0:dynamicSurfaceOffset);
     }
-    bool objectMeleeActive() const noexcept {
-        return false; // retired alternate activation variants; kick-only path is authoritative
-    }
     bool objectDiscoveryActive() const noexcept {
-        return researchQueueRunning||nativeResearchActive()||activationInvestigator||objectDiscovery.enabled||objectGrappleActive()||objectMeleeActive();
+        return researchQueueRunning||nativeResearchActive()||activationInvestigator||objectDiscovery.enabled||objectGrappleActive();
     }
     bool objectGrabLaserActive() const noexcept {
         return objectGrappleActive()&&objectDiscovery.grabReachLaserEnabled;

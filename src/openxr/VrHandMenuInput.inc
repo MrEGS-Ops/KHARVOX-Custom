@@ -1323,8 +1323,8 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                 }else if(kind==D::BodyAnchorResearch&&chosen==135){
                     if(m.allInvestigations)guidedStopAll();
                     if(m.manualResearchGroup==18)guidedRestoreAnchor();
-                    m.anchorFreePlay=false;m.manualResearchGroup=18;m.guidedTestingEnabled=true;m.guidedCommand=0;guidedRun={};
-                    m.message="Native torso probe armed; close DEV. Include a cutscene if available.";
+                    if(nativeTorsoAdaptive()){m.manualResearchGroup=0;nativeTorso.stage=99;m.message="Native torso investigator stopped.";}
+                    else{m.anchorFreePlay=false;m.manualResearchGroup=18;m.guidedTestingEnabled=true;m.guidedCommand=0;guidedRun={};m.message="Adaptive torso investigator armed. Close DEV.";}
                 }else if(kind==D::BodyAnchorResearch&&chosen<=134){
                     if(m.allInvestigations)guidedStopAll();
                     if(chosen>=132){
@@ -1333,7 +1333,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                         m.message="Comparison mode selected; close DEV to test.";
                     }else{
                         const bool freePlay=chosen==131;
-                        if(m.manualResearchGroup==18&&m.anchorFreePlay==freePlay){
+                        if(m.manualResearchGroup==18&&m.anchorComparisonActive&&m.anchorFreePlay==freePlay){
                             guidedRestoreAnchor();m.manualResearchGroup=0;
                             m.message="Anchor investigator stopped.";
                         }else{
@@ -1360,7 +1360,6 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                 }else if(kind==D::GrappleAnchor&&chosen==130){
                     m.dynamicSurfaceOffset=!m.dynamicSurfaceOffset;
                     m.grappleAnchor.enabled=false;
-                    m.pistolGrappleEnabled=false;
                     m.objectMeleeActivation=false;
                     m.message=m.dynamicSurfaceOffset?"Kick & Grab ON; kick first, then Grip.":"Kick & Grab OFF.";
                     log("[SURFACE-GRAPPLE] "+m.message);
