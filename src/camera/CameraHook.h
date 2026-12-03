@@ -75,9 +75,20 @@ struct KharvoxMeshDrawRequest {
 unsigned KharvoxCameraMeshDrawIndexCount();
 bool KharvoxCameraReadMeshDrawRequest(KharvoxMeshDrawRequest& out);
 unsigned KharvoxCameraNativeResearchReady();
+struct KharvoxPropResearchSample {
+    unsigned serial{},handle{},flags{};
+    unsigned long long generation{},at{},movedAt{};
+    std::array<char,160> modelKey{};
+    float poseError{},boundsDifference{};
+    float moveX{},moveY{};
+};
+// flags: 1 collision bounds plausible, 2 render bounds plausible,
+// 4 recent native motion, 8 clip/physics pose mismatch, 16 extents differ,
+// 32 held-motion observation (not proof of collision order).
 struct KharvoxGuidedEvidence {
     std::array<unsigned,6> collect{},test{};
     unsigned releaseCount{},meshStage{},meshHandle{},meshRawBytes{},horizontalMotion{},verticalMotion{};
+    KharvoxPropResearchSample prop{},heldProp{};
 };
 KharvoxGuidedEvidence KharvoxCameraGuidedEvidence();
 void KharvoxCameraSetObjectGripCalibration(

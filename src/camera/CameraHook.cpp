@@ -2833,6 +2833,7 @@ KharvoxGuidedEvidence KharvoxCameraGuidedEvidence(){
     out.meshStage=nativeMeshStage.load();out.meshHandle=nativeMeshHandle.load();out.meshRawBytes=nativeMeshRawBytes.load();
     out.horizontalMotion=nativeHorizontalMotion.load();out.verticalMotion=nativeVerticalMotion.load();
     out.collect[5]=playerLedgeResearchEventCount.load(std::memory_order_acquire);
+    {std::lock_guard<std::mutex> lock(nativePropResearchMutex);out.prop=nativePropResearchSample;out.heldProp=nativeHeldPropResearchSample;}
 #endif
     return out;
 }

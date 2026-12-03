@@ -1159,14 +1159,14 @@ void paintVrHandMenu() {
                     write(538,288,"Wait for baseline; then perform action.",muted);
                     write(538,326,"Live candidate changes, not a pass.",muted);
                 }else{
-                    const char* labels[]{active&&!m.anchorFreePlay?"STOP GUIDED":"START GUIDED",active&&m.anchorFreePlay?"STOP FREE PLAY":"START FREE PLAY","A - ORIGINAL","B - RIGID SPATIAL","C - ADAPTIVE V8","NATIVE TORSO PROBE"};
+                    const char* labels[]{active&&m.anchorComparisonActive&&!m.anchorFreePlay?"STOP GUIDED":"START GUIDED",active&&m.anchorFreePlay?"STOP FREE PLAY":"START FREE PLAY","A - ORIGINAL","B - RIGID SPATIAL","C - ADAPTIVE V8",active&&nativeTorsoAdaptive()?"STOP NATIVE TORSO":"ADAPTIVE NATIVE TORSO"};
                     for(int i=0;i<6;++i){
                         const int top=186+i*68;
                         const bool hot=m.hovered==130+i||(m.navigation.usingStick&&m.navigation.actionIndex==i);
                         fill(531,top,384,58,hot?RGB(52,83,99):RGB(39,49,63));
                         write(548,top+12,labels[i],i>=2&&unsigned(i-2)==m.anchorResearchMode?RGB(128,255,177):white);
                     }
-                    write(538,602,"Native torso probe: read-only evidence.",muted);
+                    write(538,602,"Adaptive native torso: read-only evidence.",muted);
                 }
             }else if(opt!=D::Experimental&&opt!=D::GrappleAnchor&&opt!=D::NativeInteractionResearch&&opt!=D::GuidedTesting&&opt!=D::KillCounterResearch&&opt!=D::BodyAnchorResearch&&opt!=D::MissionRestartResearch){
                 fill(531,186,384,58,m.hovered==130

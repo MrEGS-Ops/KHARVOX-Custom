@@ -459,6 +459,8 @@ std::atomic<unsigned long long> nativeResearchReadyGeneration{};
 unsigned nativeResearchTests{};
 std::array<std::atomic<unsigned>,6> nativeGuidedCollect{},nativeGuidedTest{};
 std::atomic<unsigned> nativeGuidedReleaseCount{},nativeMeshStage{},nativeMeshHandle{},nativeMeshRawBytes{},nativeHorizontalMotion{},nativeVerticalMotion{};
+std::mutex nativePropResearchMutex;
+KharvoxPropResearchSample nativePropResearchSample{},nativeHeldPropResearchSample{};
 void nativeResearchEvidence(unsigned bit,const std::string& summary,bool validated=true){
     if(validated){const unsigned prior=nativeResearchReady.fetch_or(bit,std::memory_order_acq_rel);
         if(!(prior&bit))log("[NATIVE-RESEARCH] ready group="+std::to_string(bit));}
@@ -812,6 +814,66 @@ bool physicsInventoryTable(const ObjectDiscoveryNativeRecord& item,const char* r
     }
     log(map.str());return true;
 }
+// Bounded raw samples for the validated rigid body and clip. Values are
+// observations, not decoded mass, friction, contents or collision masks.
+void nativePropResearchDetail(const ObjectDiscoveryNativeRecord& item,std::uintptr_t clip,
+    const std::array<unsigned char,0xb8>& clipBytes,const float bounds[6],const float origin[3],
+    bool boundsOk,float poseError,const ObjectDiscoveryGripFrame& in,unsigned long long now){
+    const auto bp=reinterpret_cast<std::uintptr_t>(item.body);
+    std::uintptr_t v{},again{};
+    std::array<unsigned char,0x300> body{};
+    if(!geometryRead(bp,&v,8)||v!=item.bodyVtable||!geometryRead(bp,body.data(),body.size())
+        ||!geometryRead(bp+0xe0,&again,8)||again!=clip)return;
+    struct Prior {
+        unsigned handle{};unsigned long long generation{};
+        std::uintptr_t body{},clip{};
+        std::array<unsigned char,0x300> bodyBytes{};
+        std::array<unsigned char,0xb8> clipBytes{};
+    };
+    static std::array<Prior,16> cache{};static unsigned next{};
+    auto it=std::find_if(cache.begin(),cache.end(),[&](const auto& p){return p.handle==item.handle
+        &&p.generation==item.generation&&p.body==bp&&p.clip==clip;});
+    const bool fresh=it==cache.end();if(fresh)it=cache.begin()+(next++%cache.size());
+    auto& prior=*it;
+    const auto delta=[&](const char* name,const auto& data,const auto& old){
+        std::ostringstream l;l<<"[NATIVE-RESEARCH] PROP_RAW role="<<name<<" handle="<<item.handle
+            <<" generation="<<item.generation<<" initial="<<fresh<<" words=";
+        unsigned changed=0;
+        for(unsigned off=0;off+4<=data.size();off+=4){
+            std::uint32_t before{},after{};std::memcpy(&before,old.data()+off,4);std::memcpy(&after,data.data()+off,4);
+            if(fresh||before!=after){++changed;if(fresh||changed<=80)l<<std::hex<<off<<':'<<before<<'>'<<after<<',';}
+        }
+        l<<std::dec<<" changed="<<changed<<" semantics_unverified=1";if(changed)log(l.str());
+    };
+    delta("BODY",body,prior.bodyBytes);delta("CLIP",clipBytes,prior.clipBytes);
+    prior={item.handle,item.generation,bp,clip,body,clipBytes};
+    float renderPoseBounds[18]{};std::uintptr_t render{};
+    bool renderOk=geometryRead(reinterpret_cast<std::uintptr_t>(item.entity)+0x408,&render,8)
+        &&geometryType(item,render)=="idRenderModelStatic"
+        &&geometryRead(render+0x78,renderPoseBounds,sizeof(renderPoseBounds))
+        &&objectDiscoveryAxisOk(renderPoseBounds+3);
+    float diff=0;const auto* rb=renderPoseBounds+12;
+    for(unsigned k=0;k<3&&renderOk;++k){
+        renderOk=std::isfinite(rb[k])&&std::isfinite(rb[k+3])&&rb[k]<=rb[k+3];
+        if(renderOk)diff=std::max(diff,std::abs((rb[k+3]-rb[k])-(bounds[k+3]-bounds[k])));
+    }
+    const bool moved=item.nativeMotionObserved&&item.nativeMovedAtMs&&now>=item.nativeMovedAtMs&&now-item.nativeMovedAtMs<3000;
+    unsigned flags=(boundsOk?1u:0u)|(renderOk?2u:0u)|(moved?4u:0u)|(poseError>8.f?8u:0u)
+        |(renderOk&&boundsOk&&diff>4.f?16u:0u);
+    float velocityForce[12]{};const bool vf=geometryRead(bp+0x1d4,velocityForce,sizeof(velocityForce));
+    log("[NATIVE-RESEARCH] PROP_COMPARE handle="+std::to_string(item.handle)+" model="+item.modelKey.data()
+        +" body_origin="+geometryFloats(item.origin,3)+" clip_origin="+geometryFloats(origin,3)
+        +" clip_bounds="+geometryFloats(bounds,6)+" render_valid="+std::to_string(renderOk)
+        +" render_bounds="+geometryFloats(rb,6)+" extent_delta="+std::to_string(diff)
+        +" pose_error="+std::to_string(poseError)+" moved="+std::to_string(moved)
+        +" velocity_force_raw_valid="+std::to_string(vf)+" velocity_force_raw="+geometryFloats(velocityForce,12)
+        +" clip_state_bytes="+std::to_string(clipBytes[8])+","+std::to_string(clipBytes[9])
+        +" flags="+std::to_string(flags)+" collision_mesh_not_validated=1");
+    std::lock_guard<std::mutex> lock(nativePropResearchMutex);
+    auto& p=nativePropResearchSample;++p.serial;p.handle=item.handle;p.generation=item.generation;
+    p.at=now;p.movedAt=item.nativeMovedAtMs;p.flags=flags;p.modelKey=item.modelKey;p.poseError=poseError;
+    p.boundsDifference=diff;p.moveX=in.moveX;p.moveY=in.moveY;
+}
 void nativeResearchObserve(const ObjectDiscoveryGripFrame& in,bool valid,unsigned long long now,unsigned long long generation){
     const unsigned mask=in.researchMask|in.researchTestMask;
     static unsigned long long last{};
@@ -881,6 +943,7 @@ void nativeResearchObserve(const ObjectDiscoveryGripFrame& in,bool valid,unsigne
                     boundsOk=boundsOk&&std::isfinite(bounds[k])&&std::isfinite(bounds[k+3])&&bounds[k]<=bounds[k+3]&&std::isfinite(origin[k]);
                     const float e=origin[k]-target->origin[k];poseError+=e*e;
                 }
+                nativePropResearchDetail(*target,clip,bytes,bounds,origin,boundsOk&&objectDiscoveryAxisOk(axis),std::sqrt(poseError),in,now);
                 nativeResearchEvidence(2u,"clip_bounds_candidate="+std::to_string(boundsHit)
                         +" clip_body_pose_error="+std::to_string(std::sqrt(poseError))
                         +" outcome="+(boundsHit?"BOUNDS_HIT":"BOUNDS_MISS")+" native_ray_called=0 world_clip_read="+std::to_string(worldRead),boundsOk&&objectDiscoveryAxisOk(axis)&&bytes[8]&&!bytes[9]);
@@ -1505,8 +1568,14 @@ void objectDiscoveryGameTick() {
                             +" hand="+geometryFloats(input.origin,3)+" body_before="+geometryFloats(before,3)
                             +" target="+geometryFloats(target,3)+" commanded="+geometryFloats(desired,3)+" body_after="+geometryFloats(actual,3)
                             +" pose_error="+std::to_string(std::sqrt(error2))+" movement_order_unverified=1");
-                        if(std::abs(input.moveX)>.15f||std::abs(input.moveY)>.15f)
+                        if(std::abs(input.moveX)>.15f||std::abs(input.moveY)>.15f){
+                            {std::lock_guard<std::mutex> lock(nativePropResearchMutex);
+                                auto& p=nativeHeldPropResearchSample;++p.serial;p.handle=item->handle;
+                                p.generation=generation;p.at=now;p.movedAt=item->nativeMovedAtMs;
+                                p.modelKey=item->modelKey;p.flags=32u;p.poseError=std::sqrt(error2);
+                                p.moveX=input.moveX;p.moveY=input.moveY;}
                             nativeResearchEvidence(8u,"HELD_MOVEMENT_SAMPLE collision_order_unverified=1",false);
+                        }
                     }
                 }
                 std::memcpy(item->origin,actual,sizeof(actual));
