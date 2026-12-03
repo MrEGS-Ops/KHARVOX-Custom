@@ -24,7 +24,18 @@ constexpr int radialWeaponGripIndex=0;
 constexpr int radialWeaponGripTop=102;
 inline int radialPanelX(int i){return i==radialWeaponGripIndex?(960-radialPanelWidth)/2:std::cos(radialAngle(i))<-.01?8:692;}
 inline int radialPanelTop(int category){return category==radialWeaponGripIndex?radialWeaponGripTop:radialRowTop;}
-inline int radialRowY(int category,int row){return radialPanelTop(category)+row*radialRowStep;}
+constexpr int radialGripReleaseTop=radialWeaponGripTop-radialRowStep;
+inline int radialRowY(int category,int row){
+    return category==radialWeaponGripIndex&&row==1?radialGripReleaseTop:radialPanelTop(category)+row*radialRowStep;
+}
+// Enter through Grip Calibrator only. Once open, keep the full combined
+// vertical region (including the small gap) alive for pointer travel.
+inline bool radialGripReleaseHover(float x,float y,bool alreadyOpen){
+    const int left=radialPanelX(radialWeaponGripIndex);
+    return x>=left&&x<left+radialPanelWidth
+        &&y>=(alreadyOpen?radialGripReleaseTop:radialWeaponGripTop)
+        &&y<radialWeaponGripTop+radialRowHeight;
+}
 inline int radialDescriptionX(int i){return radialPanelX(i)==8?692:8;}
 // Pixel coverage for the analytic sector/rim, without blurring text or texture.
 struct RadialCoverage {int category{-1};float outer{},inner{};};
@@ -41,7 +52,18 @@ inline RadialCoverage radialCoverage(float dx,float dy){
     const double d=std::min({202-r,r-61,edge});
     return {cat,coverage(d),coverage(d-1)};
 }
-inline int radialHit(float x,float y,int category,int count){
+inline int radialHit(float x,float y,int category,int count,bool gripReleaseOpen=false){
+    if(category==radialWeaponGripIndex){
+        const int left=radialPanelX(category);
+        if(gripReleaseOpen&&count>1&&x>=left&&x<left+radialPanelWidth
+            &&y>=radialGripReleaseTop&&y<radialGripReleaseTop+radialRowHeight){
+            const float offset=x-left;
+            return radialRowTarget+3+(offset<radialControlWidth?0:
+                offset>=radialPanelWidth-radialControlWidth?2:1);
+        }
+        // Row 1 is never a direct row below Grip Calibrator.
+        count=std::min(count,1);
+    }
     if(radialHasFlyout(category)){
         const int left=radialPanelX(category);
         if(x>=left&&x<left+radialPanelWidth&&y>=radialPanelTop(category)){
