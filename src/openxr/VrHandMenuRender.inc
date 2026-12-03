@@ -1427,7 +1427,7 @@ void paintVrHandMenu() {
                 fill(static_cast<int>(guidedCursorX)-3,static_cast<int>(guidedCursorY)-3,6,6,RGB(97,255,234));
         }
     }
-    if(guideView&&guidedRun.id==18&&!guidedRun.completeAt){
+    if(guideView&&guidedRun.id==18&&!nativeTorsoAdaptive()&&!guidedRun.completeAt){
         const auto& g=guidedRun;const int x=guideX,y=guideY+guideH+6,w=470,h=188;
         fill(x,y,w,h,RGB(12,17,22));SelectObject(dc,smallFont);
         const int cx=x+88,cy=y+100;
@@ -1610,7 +1610,7 @@ void paintVrHandMenu() {
                 ?([&](){
                     if(gunslingerView&&x>=helperX&&x<helperX+helperW&&y>=helperY&&y<helperY+helperH)return 205;
                     if(guideView&&x>=guideX&&x<guideX+guideW&&y>=guideY&&y<guideY+guideH)return 205;
-                    if(guideView&&guidedRun.id==18&&!guidedRun.completeAt&&x>=guideX&&x<guideX+470&&y>=guideY+guideH+6&&y<guideY+guideH+194)return 205;
+                    if(guideView&&guidedRun.id==18&&!nativeTorsoAdaptive()&&!guidedRun.completeAt&&x>=guideX&&x<guideX+470&&y>=guideY+guideH+6&&y<guideY+guideH+194)return 205;
                     if(startNotice&&x>=startX&&x<startX+startW&&y>=startY&&y<startY+startH){
                          const int dx=x-startX,dy=y-startY;
                          if(dy>=startH-8&&dx<=dy-(startH-8))return 0;

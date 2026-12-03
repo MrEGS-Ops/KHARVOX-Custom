@@ -1,7 +1,17 @@
 #include "../src/camera/BodyPoseRebase.h"
+#include "../src/openxr/TorsoResearchPolicy.h"
+#include <cassert>
 #include <iostream>
 #include <limits>
 int main(){
+ using namespace kharvox::torsoResearch;
+ Axis identity{1,0,0,0,1,0,0,0,1},turn{0,1,0,-1,0,0,0,0,1},bad{};
+ assert(rotation(identity)&&rotation(turn)&&!rotation(bad));
+ assert(std::abs(change(identity,turn)-90.f)<.01f);
+ Evidence candidate{};candidate.count={10,10,10,10,10,0,0};candidate.peak={0,2,45,45,2,0,0};candidate.typed=true;
+ assert(score(candidate)>0&&followup(candidate)==TranslationControl);
+ candidate.peak[1]=30;assert(followup(candidate)==PitchControl);
+ candidate.peak[2]=0;assert(followup(candidate)==RepeatBody);
  int failures=0;auto near=[&](float a,float b){if(std::abs(a-b)>0.0005f)++failures;};
  // A body catches up, overshoots, then settles after a head turn. World
  // orientation and room-scale translation must stay unchanged at every step.

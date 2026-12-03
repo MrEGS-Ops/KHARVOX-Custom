@@ -6,6 +6,19 @@ enum GuidedEvent:unsigned {GuideScan,GuideMotion,GuideGrip,GuideHold,GuideReleas
 GuidedPlan guidedPlan(unsigned id){
     using S=GuidedStep;
     if(id==17)return {"HEADSHOT KILL COUNTER",{{S{"Kill ONE demon with body shots only. Do not hit its head. Then RECORD.",GuideManual},S{"Hit ONE living demon in the head WITHOUT killing it. Then RECORD.",GuideManual},S{"Kill ONE demon with a fatal headshot. No other kills. Then RECORD.",GuideManual},S{"Kill a second demon with a fatal headshot. No other kills. Then RECORD.",GuideManual}}},4};
+    if(id==18&&nativeTorsoAdaptive()){
+        const char* follow=nativeTorso.followup==kharvox::torsoResearch::PitchControl?
+            "FOLLOW-UP: shoulders still; look up and down, return, then RECORD.":
+            nativeTorso.followup==kharvox::torsoResearch::TranslationControl?
+            "FOLLOW-UP: face forward, walk a little and return using the stick, then RECORD.":
+            "FOLLOW-UP: turn your whole body left and right again, then RECORD.";
+        return {"NATIVE TORSO / ADAPTIVE",{{S{"Stand still facing forward for two seconds.",GuideManual},
+            S{"HEAD ONLY: look left/right about 45 degrees, shoulders still. Return and RECORD.",GuideManual},
+            S{"WHOLE BODY: turn shoulders, feet and head together; return and RECORD.",GuideManual},
+            S{"STICK ONLY: turn left/right without moving your head; return and RECORD.",GuideManual},
+            S{"CROUCH ONLY: lower and stand facing forward. RECORD.",GuideManual},
+            S{follow,GuideManual},S{"If a story animation is available, watch it, then RECORD; otherwise SKIP.",GuideManual}}},7};
+    }
     if(id==18&&s.vrHandMenu.anchorFreePlay)return {"ANCHOR FREE PLAY",{{S{"Fight normally. Mark an issue if a draw feels wrong; finish when ready.",GuideManual}}},1};
     if(id==18)return {"BODY / WEAPON ANCHOR",{{S{"Stand normally, feet and shoulders facing forward. Look straight ahead until the double buzz.",GuideManual},S{"HEAD ONLY: keep feet, hips and shoulders still. Follow left 25 deg, centre, right 25 deg, centre cues.",GuideManual},S{"HEAD ONLY: shoulders and feet still. Follow the 45 deg cues.",GuideManual},S{"HEAD ONLY: shoulders and feet still. Follow the 60 deg cues.",GuideManual},S{"HEAD ONLY: turn left 77 deg, hold 3 seconds, then centre. Do not rotate your body.",GuideManual},S{"HEAD ONLY: turn right near 88 deg only if comfortable, then return. SKIP if uncomfortable.",GuideManual},S{"WHOLE BODY: turn feet, hips, shoulders and head together 60 deg left; return together.",GuideManual},S{"STICK ONLY: keep head, shoulders and feet still. Turn using right thumbstick, then RECORD.",GuideManual},S{"CROUCH ONLY: face forward, lower your body, then stand again.",GuideManual},S{"Fight normally. Draw and holster both sides and use the wheel; then RECORD.",GuideManual}}},10};
     const unsigned group=(id-5)%6;
@@ -121,6 +134,7 @@ unsigned guidedEnabledMask(){
 void guidedBeginStep(const KharvoxGuidedEvidence& e,unsigned long long now){
     auto& g=guidedRun;
     g.headshotIdentity=0;
+    if(g.id==18&&nativeTorsoAdaptive())nativeTorsoBegin(g.step);
     if(g.id==17&&g.step==0){
         // Dec 2: both fatal headshots incremented these two adjacent words;
         // both control traces left them unchanged. Not yet a verified counter.
@@ -155,6 +169,7 @@ void guidedAdvance(bool captured,const KharvoxGuidedEvidence& e,unsigned long lo
     const auto plan=guidedPlan(g.id);if(g.step>=plan.count)return;
     const char* status=g.id>=17?(captured?"ACTION_EVIDENCE_RECORDED_NOT_VALIDATED":"SKIPPED_OR_NO_DATA"):(captured?"DATA_RECORDED":"SKIPPED_NO_DATA");
     if(captured&&g.id==17)guidedRecordHeadshotTrial();
+    if(g.id==18&&nativeTorsoAdaptive()){if(captured)nativeTorso.selectedMask|=1u<<g.step;nativeTorsoRank(g.step==4);if(g.step+1==plan.count)nativeTorso.stage=99;}
     if(captured)++g.capturedSteps;else ++g.skippedSteps;
     g.previous=status;
     log("[GUIDED-TEST] group="+std::to_string(g.id)+" step="+std::to_string(g.step+1)
@@ -376,7 +391,7 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
             g.id=next;g.queued&=~(1u<<next);g.step=0;g.capturedSteps=0;g.skippedSteps=0;g.previous.clear();
             if(m.allInvestigations){
                 m.manualResearchGroup=next>=17?next:0;
-                if(next==18){m.anchorFreePlay=false;guidedSetAnchorMode();}
+                if(next==18){m.anchorFreePlay=false;guidedRestoreAnchor();}
             }
             guidedBeginStep(evidence,now);
             log("[GUIDED-TEST] begin group="+std::to_string(next)+" mode="+(next>=17?"manual_observation":next>=11?"test":next>=5?"collect":"regression"));
@@ -395,7 +410,14 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
     }
     g.elapsed+=dt;
     bool observed=false;
-    if(event==GuideManual){if(g.id==18)observed=guidedBodySample(rightGripDown,leftGripDown);else if(!g.lastSample||now-g.lastSample>=250||command==3){const bool first=!g.lastSample;g.lastSample=now;observed=guidedKillSample(first);}}
+    if(event==GuideManual){if(g.id==18&&nativeTorsoAdaptive()){
+        const auto& n=nativeTorso;g.baselineReady=n.samples>=10;
+        const bool enough=n.samples>=10;
+        const bool movement=g.step==0||(g.step==1||g.step==2?n.peakYaw>=25.f:g.step==3?n.stickPeak>=.5f:g.step==4?n.peakHeight>=.15f:g.step==5?(n.followup==kharvox::torsoResearch::PitchControl?n.peakPitch>=20.f:n.followup==kharvox::torsoResearch::TranslationControl?n.movePeak>=.5f:n.peakYaw>=25.f):n.samples>=20);
+        observed=enough&&movement;
+        g.previous=observed?"Motion sampled; RECORD when complete":"Collecting native transform candidates";
+        g.detail="Samples "+std::to_string(n.samples)+" | Candidates "+std::to_string(n.candidates.size());
+    }else if(g.id==18)observed=guidedBodySample(rightGripDown,leftGripDown);else if(!g.lastSample||now-g.lastSample>=250||command==3){const bool first=!g.lastSample;g.lastSample=now;observed=guidedKillSample(first);}}
     else if(event==GuideGrip)observed=grip;
     else if(event==GuideHold)observed=held&&feedback.nativeMotionVerified;
     else if(event==GuideRelease)observed=evidence.releaseCount!=g.releaseBase;
@@ -441,11 +463,11 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
         log("[GUIDED-TEST] [BODY-USER-ISSUE] mode="+std::to_string(m.anchorResearchMode)+" elapsed_ms="+std::to_string(g.elapsed)+" head="+std::to_string(g.bodyHead)+" zone="+std::to_string(g.bodyZone)+" error="+std::to_string(g.bodyError));return;
     }
     if(g.id==18&&m.anchorFreePlay&&command==2){guidedAdvance(g.observed,evidence,now);return;}
-    const bool controlManual=(g.id==17&&g.step==1&&g.baselineReady&&g.sampleValid&&!g.generationChanged&&g.killBase[0]==g.killLast[0])||(g.id==18&&g.step==7&&g.baselineReady);
+    const bool controlManual=(g.id==17&&g.step==1&&g.baselineReady&&g.sampleValid&&!g.generationChanged&&g.killBase[0]==g.killLast[0])||(g.id==18&&!nativeTorsoAdaptive()&&g.step==7&&g.baselineReady);
     if(m.allInvestigations&&g.observed&&command==0&&g.id<17){
         guidedAdvance(true,evidence,now);kharvox::queuePhysicalDoublePulse(s.configSaveCues[1],now);return;
     }
-    if(g.id==18&&!m.anchorFreePlay&&g.step<=6&&g.observed&&command==0){guidedAdvance(true,evidence,now);return;}
+    if(g.id==18&&!m.anchorFreePlay&&(!nativeTorsoAdaptive()||g.step==0)&&g.step<=6&&g.observed&&command==0){guidedAdvance(true,evidence,now);return;}
     if(g.id==17&&command==3&&(!g.sampleValid||!g.baselineReady||g.generationChanged||g.killLast[0]-g.killBase[0]!=(g.step==1?0:1))){log("[GUIDED-TEST] [HEADSHOT] invalid trial; retry");return;}
     if(g.id>=17&&command==3&&!g.observed&&!controlManual){log("[GUIDED-TEST] no action evidence; record refused");return;}
     if(controlManual&&command==3)log("[GUIDED-TEST] control action manually confirmed; candidate change="+std::to_string(g.killChanged));
