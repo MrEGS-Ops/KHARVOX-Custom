@@ -31,10 +31,10 @@ GuidedPlan guidedPlan(unsigned id){
     if(id==18&&s.vrHandMenu.anchorFreePlay)return {"ANCHOR FREE PLAY",{{S{"Fight normally. Mark an issue if a draw feels wrong; finish when ready.",GuideManual}}},1};
     if(id==18)return {"BODY / WEAPON ANCHOR",{{S{"Stand normally, feet and shoulders facing forward. Look straight ahead until the double buzz.",GuideManual},S{"HEAD ONLY: keep feet, hips and shoulders still. Follow left 25 deg, centre, right 25 deg, centre cues.",GuideManual},S{"HEAD ONLY: shoulders and feet still. Follow the 45 deg cues.",GuideManual},S{"HEAD ONLY: shoulders and feet still. Follow the 60 deg cues.",GuideManual},S{"HEAD ONLY: turn left 77 deg, hold 3 seconds, then centre. Do not rotate your body.",GuideManual},S{"HEAD ONLY: turn right near 88 deg only if comfortable, then return. SKIP if uncomfortable.",GuideManual},S{"WHOLE BODY: turn feet, hips, shoulders and head together 60 deg left; return together.",GuideManual},S{"STICK ONLY: keep head, shoulders and feet still. Turn using right thumbstick, then RECORD.",GuideManual},S{"CROUCH ONLY: face forward, lower your body, then stand again.",GuideManual},S{"Fight normally. Draw and holster both sides and use the wheel; then RECORD.",GuideManual}}},10};
     if(id==6)return {"MOVABLE PROP / COLLISION",{{S{"Aim at a stationary non-explosive prop. Hold Grip until data is captured; RECORD.",GuideCollect},
-        S{"Release Grip. Move the SAME prop normally, then aim and hold Grip while it is moving; RECORD.",GuideCollect},
+        S{"Release Grip. Kick the SAME prop, then immediately aim and hold Grip while it is moving; RECORD.",GuideCollect},
         S{"Aim and hold Grip at a DIFFERENT movable prop model; RECORD.",GuideCollect},
         S{(propFollowupFlags&8u)?"FOLLOW-UP: return to the last prop; view it from a new angle to check pose mismatch.":(propFollowupFlags&16u)?"FOLLOW-UP: aim at the last prop from another side to compare collision/render extents.":"FOLLOW-UP: observe the last prop after it settles; hold Grip and RECORD.",GuideCollect}}},4};
-    if(id==8)return {"MOVABLE PROP / HELD PHYSICS",{{S{"Grab a moving non-explosive prop with your free hand; hold it steady and RECORD.",GuideHold},
+    if(id==8)return {"MOVABLE PROP / HELD PHYSICS",{{S{"Kick a non-explosive prop, immediately grab with your free hand; hold it steady and RECORD.",GuideHold},
         S{"Hold the same prop in front. Walk forward/back with the stick, then RECORD.",GuideCollect},
         S{"Hold the same prop beside you. Strafe left/right with the stick, then RECORD.",GuideCollect},
         S{"Release Grip and observe the prop settle under native gravity; RECORD.",GuideRelease}}},4};
@@ -473,15 +473,18 @@ void guidedTick(bool gameplay,bool held,const KharvoxObjectGripFeedback& feedbac
         g.previous=observed?"Collider sample captured; select NEXT":"Aim and hold Grip at the requested prop";
     }else if(g.id==8){
         const auto& p=evidence.heldProp;
-        if(g.step==0&&held&&feedback.nativeMotionVerified){
+        if(g.step==0&&held&&feedback.handle&&feedback.nativeMotionVerified){
             observed=true;g.propObserved.handle=feedback.handle;g.propObserved.modelKey=feedback.modelKey;
         }else if(g.step==1||g.step==2){
             observed=held&&p.serial!=g.heldSerialBase&&p.generation==generation&&p.at>=g.stepStart
-                &&(!g.propFirstHandle||p.handle==g.propFirstHandle)
+                &&g.propFirstHandle&&p.handle==g.propFirstHandle
                 &&std::abs(g.step==1?p.moveY:p.moveX)>.15f;
             if(observed)g.propObserved=p;
-        }else if(g.step==3){observed=!held&&p.serial!=g.heldSerialBase&&p.generation==generation&&p.at>=g.stepStart&&(p.flags&64u)&&(!g.propFirstHandle||p.handle==g.propFirstHandle);if(observed)g.propObserved=p;}
-        g.previous=observed?"Motion or release captured; select NEXT":"Waiting for native held-object evidence";
+        }else if(g.step==3){observed=!held&&p.serial!=g.heldSerialBase&&p.generation==generation&&p.at>=g.stepStart&&(p.flags&64u)&&g.propFirstHandle&&p.handle==g.propFirstHandle;if(observed)g.propObserved=p;}
+        g.previous=observed?"Motion or release captured; select NEXT":
+            g.step==0?"Kick & Grab active; kick prop and hold free-hand Grip":
+            !g.propFirstHandle?"No initial grab recorded; SKIP and retry group":
+            "Waiting for native held-object evidence";
     }else if(event==GuideManual){if(g.id==18&&nativeTorsoAdaptive()){
         const auto& n=nativeTorso;g.baselineReady=n.samples>=10;
         const bool enough=n.samples>=10;
