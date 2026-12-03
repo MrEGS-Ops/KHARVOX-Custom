@@ -230,6 +230,16 @@ void guidedAdvance(bool captured,const KharvoxGuidedEvidence& e,unsigned long lo
     log("[GUIDED-TEST] group="+std::to_string(g.id)+" step="+std::to_string(g.step+1)
         +" outcome="+status+" action="+plan.steps[g.step].text+" elapsed_ms="+std::to_string(g.elapsed)+" data_retained=1");
     ++g.step;
+    // No movement/release trial can be valid without the first acquired prop.
+    // Explicit SKIP on initial acquisition ends this group as no data;
+    // RETRY still repeats the first step without discarding other groups.
+    if(g.id==8&&g.step==1&&!captured){
+        while(g.step<plan.count){
+            log("[GUIDED-TEST] group=8 step="+std::to_string(g.step+1)
+                +" outcome=SKIPPED_NO_DATA reason=INITIAL_ACQUISITION_MISSING");
+            ++g.skippedSteps;++g.step;
+        }
+    }
     if(g.step>=plan.count){
         g.finished|=1u<<g.id;g.completeAt=now;
         if(g.id==18)guidedRestoreAnchor();
@@ -491,13 +501,14 @@ void guidedTick(bool gameplay,bool held,const KharvoxObjectGripFeedback& feedbac
     if(g.id==6){
         const auto& p=evidence.prop;
         const bool fresh=p.serial!=g.propSerialBase&&p.generation==generation&&p.at>=g.stepStart&&(p.flags&1u);
-        const bool distinct=p.handle!=g.propFirstHandle&&
-            (!g.propFirstModel[0]||!p.modelKey[0]||p.modelKey!=g.propFirstModel);
-        const bool action=g.step==0?!(p.flags&4u):g.step==1?(!g.propFirstHandle||p.handle==g.propFirstHandle)&&p.movedAt>=g.stepStart&&(p.flags&4u):
-            g.step==2?distinct:(!g.propLastHandle||p.handle==g.propLastHandle);
-        observed=fresh&&action;if(observed)g.propObserved=p;
+        const bool distinct=g.propFirstHandle&&p.handle&&p.handle!=g.propFirstHandle&&
+            g.propFirstModel[0]&&p.modelKey[0]&&p.modelKey!=g.propFirstModel;
+        const bool action=g.step==0?!(p.flags&4u):g.step==1?g.propFirstHandle&&p.handle==g.propFirstHandle&&p.movedAt>=g.stepStart&&(p.flags&4u):
+            g.step==2?distinct:(g.propLastHandle&&p.handle==g.propLastHandle);
+        observed=fresh&&p.handle&&action;if(observed)g.propObserved=p;
         g.detail="Collider samples "+std::to_string(p.serial-g.propSerialBase);
-        g.previous=observed?"Collider sample captured; select NEXT":"Aim and hold Grip at the requested prop";
+        g.previous=observed?"Collider sample captured; select NEXT":
+            g.step>0&&!g.propFirstHandle?"No first prop sample; SKIP and retry group":"Aim and hold Grip at the requested prop";
     }else if(g.id==8){
         const auto& p=evidence.heldProp;
         if(g.step==0&&held&&feedback.handle&&feedback.nativeMotionVerified){
