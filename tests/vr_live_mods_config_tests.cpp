@@ -28,7 +28,7 @@ int main(){
     assert(!vrLiveZoneInside({p.x+.26f,p.y,p.z},p,false));
     VrLiveSettings s{};
     assert(vrLiveValidSettings(s));
-    assert(s.supportReleaseCm==20);
+    assert(s.supportReleaseCm==15);
     assert(vrLiveStepSupportRelease(0,-1)==0&&vrLiveStepSupportRelease(60,1)==60);
     assert(vrLiveStepSupportRelease(20,1)==25&&vrLiveStepSupportRelease(20,-1)==15);
     assert(s.enabledOverrides[2]==1&&s.enabledOverrides[5]==1);
