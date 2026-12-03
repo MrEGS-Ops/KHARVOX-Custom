@@ -609,6 +609,7 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
             m.mode=kharvox::VrHandMenuMode::Menu;
             m.radialCategory=m.suppressedCategory=m.radialResetRow=-1;
             m.radialPinned=false;
+            m.radialGripReleaseOpen=false;
             m.radialDescription=-1;
             m.radialDescriptionFadeOut=0;
             m.combinedCrouch=false;m.combinedHolster=false;
