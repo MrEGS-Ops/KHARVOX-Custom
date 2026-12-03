@@ -196,7 +196,7 @@ void guidedAdvance(bool captured,const KharvoxGuidedEvidence& e,unsigned long lo
         const auto& p=g.propObserved;
         if(g.step==0){g.propFirstHandle=p.handle;g.propFirstModel=p.modelKey;}
         if(p.handle)g.propLastHandle=p.handle;
-        propFollowupFlags|=p.flags;
+        if(g.id==6)propFollowupFlags=p.flags; // the follow-up refers to the last recorded collider
         log("[GUIDED-TEST] [PROP] step="+std::to_string(g.step+1)+" group="+std::to_string(g.id)
             +" handle="+std::to_string(p.handle)+" flags="+std::to_string(p.flags)+" model="+p.modelKey.data()
             +" pose_error="+std::to_string(p.poseError)+" extent_delta="+std::to_string(p.boundsDifference)+" diagnostic_only=1");
@@ -256,7 +256,7 @@ bool guidedKillSample(bool first){
         g.sampleValid=false;g.previous="Local metrics unavailable; wait or RETRY";return false;
     }
     if(g.generationChanged||(g.headshotIdentity&&g.headshotIdentity!=identity)){
-        g.sampleValid=false;g.previous="Checkpoint changed; RETRY this action";return false;
+        g.sampleValid=false;g.generationChanged=true;g.previous="Metrics identity changed; RECORD to restart trial";return false;
     }
     const auto now=GetTickCount64();
     const bool priorStable=!first&&g.killLast[0]==std::int64_t(total)
@@ -400,6 +400,10 @@ bool guidedBodySample(bool rightGripDown,bool leftGripDown){
 void guidedTick(bool gameplay,bool held,const KharvoxObjectGripFeedback& feedback,unsigned long long generation,bool rightGripDown,bool leftGripDown){
     auto& g=guidedRun;auto& m=s.vrHandMenu;
     const auto now=GetTickCount64();
+    if(!m.allInvestigations&&!m.manualResearchGroup&&!(m.nativeResearchMask|m.nativeResearchTestMask)){
+        if(g.id!=99||g.activeMask||g.queued||g.finished)g={};
+        g.generation=generation;m.guidedCommand=0;return;
+    }
     const auto evidence=KharvoxCameraGuidedEvidence();
     if(g.generation!=generation){
         if(m.allInvestigations){
@@ -417,7 +421,6 @@ void guidedTick(bool gameplay,bool held,const KharvoxObjectGripFeedback& feedbac
             log("[GUIDED-TEST] manual generation changed; identity recheck required");
         }else{g={};g.generation=generation;}
     }
-    if(!m.allInvestigations&&!m.manualResearchGroup&&!(m.nativeResearchMask|m.nativeResearchTestMask)){g={};g.generation=generation;m.guidedCommand=0;return;}
     const unsigned mask=guidedEnabledMask();
     const unsigned added=mask&~g.activeMask;
     if((mask&~31u)&&!(g.activeMask&~31u)){g.completedGroups=g.partialGroups=g.skippedGroups=0;}
@@ -484,7 +487,7 @@ void guidedTick(bool gameplay,bool held,const KharvoxObjectGripFeedback& feedbac
         const bool enough=n.samples>=10;
         const bool movement=g.step==0||(g.step==1||g.step==2?n.peakYaw>=25.f:g.step==3?n.stickPeak>=.5f:g.step==4?n.peakHeight>=.15f:g.step==5?(n.followup==kharvox::torsoResearch::PitchControl?n.peakPitch>=20.f:n.followup==kharvox::torsoResearch::TranslationControl?n.movePeak>=.5f:n.peakYaw>=25.f):n.cinematicSamples>=5);
         observed=enough&&movement;
-        g.previous=observed?"Motion sampled; RECORD when complete":"Collecting native transform candidates";
+        g.previous=observed?"Motion sampled; RECORD when complete":n.samples==0?"Awaiting validated native player / tracking; SKIP if unavailable":"Collecting native transform candidates";
         g.detail="Samples "+std::to_string(n.samples)+" | Candidates "+std::to_string(n.candidates.size());
     }else if(g.id==18)observed=guidedBodySample(rightGripDown,leftGripDown);else if(!g.lastSample||now-g.lastSample>=250||command==3){const bool first=!g.lastSample;g.lastSample=now;observed=guidedKillSample(first);}}
     else if(event==GuideHold)observed=held&&feedback.nativeMotionVerified;

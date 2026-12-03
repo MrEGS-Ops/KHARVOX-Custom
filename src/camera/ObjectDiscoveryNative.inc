@@ -542,8 +542,9 @@ void objectDiscoveryReleaseNative(const char* reason="context_or_follow_failure"
             nativeGuidedReleaseCount.fetch_add(1,std::memory_order_release);
             if(nativeInvestigationMask.load(std::memory_order_acquire)&8u){
                 std::lock_guard<std::mutex> lock(nativePropResearchMutex);
-                auto& p=nativeHeldPropResearchSample;++p.serial;p.handle=objectDiscoveryHeld.handle;
+                auto& p=nativeHeldPropResearchSample;const auto serial=p.serial+1;p={};p.serial=serial;p.handle=objectDiscoveryHeld.handle;
                 p.generation=objectDiscoveryHeld.generation;p.at=GetTickCount64();p.flags=64u;
+                if(const auto* item=objectDiscoveryNativeByHandle(p.handle))p.modelKey=item->modelKey;
             }
         }
 #endif

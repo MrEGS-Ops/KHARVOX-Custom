@@ -16,6 +16,8 @@ int main(){
  assert(score(candidate)>0&&followup(candidate)==TranslationControl);
  candidate.peak[1]=30;assert(followup(candidate)==PitchControl);
  candidate.peak[2]=0;assert(followup(candidate)==RepeatBody);
+ candidate.count[2]=0;candidate.count[5]=10;candidate.peak[5]=50;candidate.peak[1]=2;
+ assert(score(candidate,RepeatBody)>0&&score(candidate,PitchControl)<0);
  assert(kharvox::headshotResearch::matches(10,10,1)&&!kharvox::headshotResearch::matches(10,11,1));
  assert(kharvox::headshotResearch::matches(10,11,6)&&!kharvox::headshotResearch::matches(10,12,6));
  assert(kharvox::headshotResearch::extraTrial(2,0x7f)&&!kharvox::headshotResearch::extraTrial(1,0x7f));

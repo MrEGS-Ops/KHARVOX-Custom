@@ -87,9 +87,10 @@ template<std::size_t N> void nativeTorsoScan(const std::array<unsigned char,N>& 
 void nativeTorsoRank(bool choose){
     auto& n=nativeTorso;
     std::vector<const NativeTorsoCandidate*> ranked;
-    for(const auto& kv:n.candidates)if(kharvox::torsoResearch::score(kv.second.evidence)>=0)ranked.push_back(&kv.second);
-    std::sort(ranked.begin(),ranked.end(),[](const auto* a,const auto* b){
-        const float sa=kharvox::torsoResearch::score(a->evidence),sb=kharvox::torsoResearch::score(b->evidence);
+    const auto follow=static_cast<kharvox::torsoResearch::Followup>(n.followup);
+    for(const auto& kv:n.candidates)if(kharvox::torsoResearch::score(kv.second.evidence,follow)>=0)ranked.push_back(&kv.second);
+    std::sort(ranked.begin(),ranked.end(),[follow](const auto* a,const auto* b){
+        const float sa=kharvox::torsoResearch::score(a->evidence,follow),sb=kharvox::torsoResearch::score(b->evidence,follow);
         if(sa!=sb)return sa>sb;if(a->link!=b->link)return a->link<b->link;
         if(a->offset!=b->offset)return a->offset<b->offset;return a->stride<b->stride;
     });
@@ -97,10 +98,18 @@ void nativeTorsoRank(bool choose){
         +" ranked="+std::to_string(ranked.size())+" samples="+std::to_string(n.samples)+" recorded_mask="+std::to_string(n.selectedMask)+" hypothesis_only=1");
     for(unsigned i=0;i<std::min<std::size_t>(ranked.size(),24);++i){
         const auto& c=*ranked[i];std::ostringstream l;l<<"[GUIDED-TEST] [NATIVE-TORSO] rank="<<i+1<<" type="<<c.type
-            <<" root_link="<<c.link<<" offset="<<c.offset<<" stride="<<c.stride<<" score="<<kharvox::torsoResearch::score(c.evidence)<<" peak_deg=";
+            <<" root_link="<<c.link<<" offset="<<c.offset<<" stride="<<c.stride<<" score="<<kharvox::torsoResearch::score(c.evidence,follow)<<" peak_deg=";
         for(float v:c.evidence.peak)l<<v<<',';l<<" samples=";for(auto v:c.evidence.count)l<<v<<',';
         l<<" matrix=";for(float v:c.latest)l<<v<<',';l<<" translation=";for(float v:c.translation)l<<v<<',';
         l<<" translation_peak=";for(float v:c.peakTranslation)l<<v<<',';log(l.str());
+    }
+    // Preserve useful partial evidence even if a lead has not met every
+    // ranking requirement yet. Log only the largest changes of this stage.
+    if(n.stage<7){
+        std::vector<const NativeTorsoCandidate*> moving;
+        for(const auto& kv:n.candidates)if(kv.second.evidence.count[n.stage]>=3&&kv.second.evidence.peak[n.stage]>=3.f)moving.push_back(&kv.second);
+        std::sort(moving.begin(),moving.end(),[&](const auto* a,const auto* b){return a->evidence.peak[n.stage]>b->evidence.peak[n.stage];});
+        for(unsigned i=0;i<std::min<std::size_t>(moving.size(),16);++i){const auto& c=*moving[i];log("[GUIDED-TEST] [NATIVE-TORSO] PARTIAL_MOTION stage="+std::to_string(n.stage)+" type="+c.type+" link="+std::to_string(c.link)+" offset="+std::to_string(c.offset)+" peak_deg="+std::to_string(c.evidence.peak[n.stage]));}
     }
     if(choose){
         n.followup=ranked.empty()?kharvox::torsoResearch::RepeatBody:kharvox::torsoResearch::followup(ranked.front()->evidence);
@@ -116,6 +125,9 @@ void serviceNativeTorsoProbe(std::uint64_t now){
     const auto gen=KharvoxCameraLevelTransitionGeneration();
     if(n.generation!=gen||n.owner!=owner){n.candidates.clear();n.samples=0;n.baseline=false;n.generation=gen;n.owner=owner;n.selectedMask=0;n.childLinks={};n.childCount=n.linkCursor=n.jointCount=n.jointCursor=0;n.cinematicSamples=0;n.peakYaw=n.peakPitch=n.peakHeight=n.stickPeak=n.movePeak=0;}
     if(!n.armed){n.armed=true;
+        for(const auto rva:{0x2253020u,0x2294ce0u,0x22a2a98u,0x22a2af0u,0x2585e10u,0x25ffcf8u,0x22a76b8u,0x22a76c8u}){
+            std::array<char,48> label{};if(guidedReadNative(base+rva,label)){label.back()=0;log("[GUIDED-TEST] [NATIVE-TORSO] static_name_rva="+std::to_string(rva)+" value="+label.data());}
+        }
         for(const auto rva:{0xc40596u,0xde57c5u}){
             std::array<unsigned char,128> code{};if(guidedReadNative(base+rva-32,code)){
                 std::ostringstream l;l<<"[GUIDED-TEST] [NATIVE-TORSO] code_rva="<<std::hex<<rva-32<<" bytes=";
