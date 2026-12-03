@@ -568,6 +568,7 @@ struct VrHandMenuState {
     bool rightHand{true};
     int radialCategory{-1}, suppressedCategory{-1};
     bool radialPinned{}, supportPreviewHeld{}, resetWeaponPending{};
+    bool radialGripReleaseOpen{}; // hover-only secondary Weapon Grip flyout
     int radialResetRow{-1};
     int radialDescription{-1};
     unsigned long long radialDescriptionSince{},radialDescriptionFadeOut{};
@@ -624,11 +625,17 @@ struct VrHandMenuState {
     bool nativeResearchActive() const noexcept {return (activeResearchMask|activeResearchTestMask)!=0;}
     bool activationInvestigator{}; // session-only passive native wake investigation
     bool dynamicSurfaceOffset{}; // independent kick-only experiment, session only
+    // Groups 6 (prop collision) and 8 (held physics) need the ordinary
+    // Kick & Grab route. Research selection is transient; never replace
+    // the user's independent toggle or enable writes in passive activation.
+    bool guidedPropGrabActive() const noexcept {
+        return researchQueueRunning&&((activeResearchMask|activeResearchTestMask)&(2u|8u))!=0;
+    }
     bool effectiveDynamicSurfaceOffset() const noexcept {
-        return researchQueueRunning?((activeResearchMask|activeResearchTestMask)&8u)!=0:dynamicSurfaceOffset;
+        return !activationInvestigator&&(dynamicSurfaceOffset||guidedPropGrabActive());
     }
     bool objectGrappleActive() const noexcept {
-        return !activationInvestigator&&(researchQueueRunning?((activeResearchMask|activeResearchTestMask)&8u)!=0:dynamicSurfaceOffset);
+        return effectiveDynamicSurfaceOffset();
     }
     bool objectDiscoveryActive() const noexcept {
         return researchQueueRunning||nativeResearchActive()||activationInvestigator||objectDiscovery.enabled||objectGrappleActive();
