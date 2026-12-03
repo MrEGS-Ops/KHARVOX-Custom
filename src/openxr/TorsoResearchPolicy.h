@@ -24,7 +24,7 @@ struct Evidence {
     bool typed{};
 };
 inline float score(const Evidence& e) noexcept {
-    if(e.count[1]<3||e.count[2]<3||e.count[3]<3)return -1.f;
+    if(e.count[1]<3||e.count[2]<3||e.count[3]<3||(e.peak[2]<10.f&&e.peak[3]<10.f))return -1.f;
     return std::min(e.peak[2],90.f)+.5f*std::min(e.peak[3],90.f)
         -1.5f*e.peak[1]+(e.typed?15.f:0.f)-.5f*e.peak[0];
 }

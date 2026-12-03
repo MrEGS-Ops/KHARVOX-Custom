@@ -1322,8 +1322,9 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                     m.message=m.manualResearchGroup?"Kill investigator armed. Close DEV.":"Investigator stopped.";
                 }else if(kind==D::BodyAnchorResearch&&chosen==135){
                     if(m.allInvestigations)guidedStopAll();
+                    const bool wasNative=nativeTorsoAdaptive();
                     if(m.manualResearchGroup==18)guidedRestoreAnchor();
-                    if(nativeTorsoAdaptive()){m.manualResearchGroup=0;nativeTorso.stage=99;m.message="Native torso investigator stopped.";}
+                    if(wasNative){m.manualResearchGroup=0;nativeTorso.stage=99;m.message="Native torso investigator stopped.";}
                     else{m.anchorFreePlay=false;m.manualResearchGroup=18;m.guidedTestingEnabled=true;m.guidedCommand=0;guidedRun={};m.message="Adaptive torso investigator armed. Close DEV.";}
                 }else if(kind==D::BodyAnchorResearch&&chosen<=134){
                     if(m.allInvestigations)guidedStopAll();
@@ -1359,8 +1360,6 @@ bool serviceVrHandMenuInput(XrTime displayTime,bool gameplay,bool leftClick,bool
                     }
                 }else if(kind==D::GrappleAnchor&&chosen==130){
                     m.dynamicSurfaceOffset=!m.dynamicSurfaceOffset;
-                    m.grappleAnchor.enabled=false;
-                    m.objectMeleeActivation=false;
                     m.message=m.dynamicSurfaceOffset?"Kick & Grab ON; kick first, then Grip.":"Kick & Grab OFF.";
                     log("[SURFACE-GRAPPLE] "+m.message);
                 }else if(kind==D::NativeInteractionResearch){

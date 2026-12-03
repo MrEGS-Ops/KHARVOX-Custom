@@ -6864,11 +6864,7 @@ static void initializeOpenXR(VkInstance instance){std::lock_guard<std::mutex>l(m
     if(!kharvox::objectDiscoveryLoad(kharvox::runtimePathA(
         "object_discovery.cfg"),s.vrHandMenu.objectDiscovery))
         s.vrHandMenu.objectDiscovery={};
-    if(!kharvox::grappleAnchorLoad(kharvox::runtimePathA(
-        "grapple_anchor.cfg"),s.vrHandMenu.grappleAnchor))
-        s.vrHandMenu.grappleAnchor={};
-    // Legacy preference retained on disk, but alternate grab modes no longer activate.
-    s.vrHandMenu.grappleAnchor.enabled=false;
+    // Retired grapple_anchor.cfg is left untouched for rollback compatibility.
     const auto objectGripPath=kharvox::runtimePathA(
         "object_grip_profiles.cfg");
     if(!kharvox::objectGripLoad(objectGripPath,s.objectGripProfiles))

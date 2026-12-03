@@ -18,12 +18,12 @@ int main(){
     vrSpatialAdaptiveUpdate(adaptiveTest,0.f,1);
     for(std::uint64_t ms=21;ms<1001;ms+=20)vrSpatialAdaptiveUpdate(adaptiveTest,60.f,ms);
     assert(std::abs(adaptiveTest.yaw)<.01f);
-    // The retired activation variants cannot enable gameplay grabbing.
+    // Only the production Kick & Grab toggle or selected held-physics
+    // research may activate the normal grapple path.
     VrHandMenuState grabDev{};
-    grabDev.grappleAnchor.enabled=true;grabDev.pistolGrappleEnabled=true;grabDev.objectMeleeActivation=true;
-    assert(!grabDev.objectGrappleActive()&&!grabDev.objectMeleeActive());
+    assert(!grabDev.objectGrappleActive());
     grabDev.dynamicSurfaceOffset=true;
-    assert(grabDev.objectGrappleActive()&&!grabDev.objectMeleeActive());
+    assert(grabDev.objectGrappleActive());
     grabDev.activationInvestigator=true;assert(!grabDev.objectGrappleActive());
     grabDev.activationInvestigator=false;grabDev.dynamicSurfaceOffset=false;grabDev.researchQueueRunning=true;
     grabDev.activeResearchTestMask=8u;assert(grabDev.objectGrappleActive());

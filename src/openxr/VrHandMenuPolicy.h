@@ -605,8 +605,6 @@ struct VrHandMenuState {
     int grabLaserHand{};
     bool grabLaserAwaitRelease{};
     std::uint64_t grabLaserEditAt{};
-    GrappleAnchorSettings grappleAnchor{};
-    bool objectMeleeActivation{}; // original path, session only
     unsigned nativeResearchMask{},nativeResearchTestMask{}; // selected queue
     unsigned activeResearchMask{},activeResearchTestMask{}; // one running group
     bool researchQueueRunning{};

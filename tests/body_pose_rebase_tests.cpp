@@ -1,6 +1,9 @@
 #include "../src/camera/BodyPoseRebase.h"
 #include "../src/openxr/TorsoResearchPolicy.h"
 #include "../src/openxr/HeadshotResearchPolicy.h"
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <cassert>
 #include <iostream>
 #include <limits>
