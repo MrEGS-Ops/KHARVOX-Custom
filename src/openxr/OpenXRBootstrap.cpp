@@ -75,6 +75,8 @@
 #include "ObjectGripInputOwnershipPolicy.h"
 #include "WeaponRecoilPolicy.h"
 #include "PrimaryGripAnchorPolicy.h"
+#include "TorsoResearchPolicy.h"
+#include "HeadshotResearchPolicy.h"
 #include "PhysicalPunchPolicy.h"
 #include "PhysicalGlorykillMeleePolicy.h"
 #include "HandFocusPolicy.h"

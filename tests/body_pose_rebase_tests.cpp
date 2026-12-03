@@ -1,5 +1,6 @@
 #include "../src/camera/BodyPoseRebase.h"
 #include "../src/openxr/TorsoResearchPolicy.h"
+#include "../src/openxr/HeadshotResearchPolicy.h"
 #include <cassert>
 #include <iostream>
 #include <limits>
@@ -12,6 +13,9 @@ int main(){
  assert(score(candidate)>0&&followup(candidate)==TranslationControl);
  candidate.peak[1]=30;assert(followup(candidate)==PitchControl);
  candidate.peak[2]=0;assert(followup(candidate)==RepeatBody);
+ assert(kharvox::headshotResearch::matches(10,10,1)&&!kharvox::headshotResearch::matches(10,11,1));
+ assert(kharvox::headshotResearch::matches(10,11,6)&&!kharvox::headshotResearch::matches(10,12,6));
+ assert(kharvox::headshotResearch::extraTrial(2,0x7f)&&!kharvox::headshotResearch::extraTrial(1,0x7f));
  int failures=0;auto near=[&](float a,float b){if(std::abs(a-b)>0.0005f)++failures;};
  // A body catches up, overshoots, then settles after a head turn. World
  // orientation and room-scale translation must stay unchanged at every step.

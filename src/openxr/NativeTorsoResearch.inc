@@ -1,5 +1,4 @@
 // XR diagnostic only. No writes, native calls, or unverified transforms used in gameplay.
-#include "TorsoResearchPolicy.h"
 struct NativeTorsoCandidate {
     kharvox::torsoResearch::Evidence evidence{};
     kharvox::torsoResearch::Axis baseline{},latest{};
@@ -8,7 +7,8 @@ struct NativeTorsoCandidate {
 };
 struct NativeTorsoResearch {
     std::unordered_map<std::uint64_t,NativeTorsoCandidate> candidates;
-    unsigned stage{99},samples{},followup{},selectedMask{};
+    unsigned stage{99},samples{},cinematicSamples{},followup{},selectedMask{};
+    std::array<unsigned,12> childLinks{};unsigned childCount{},linkCursor{};
     std::uint64_t last{},generation{},owner{};
     float yaw{},pitch{},height{},peakYaw{},peakPitch{},peakHeight{},stickPeak{},movePeak{};
     bool baseline{},armed{};
@@ -49,7 +49,7 @@ std::string nativeTorsoType(std::uintptr_t base,std::uintptr_t ptr){
 }
 void nativeTorsoBegin(unsigned stage){
     if(stage==0)nativeTorso={};
-    auto& n=nativeTorso;n.stage=stage;n.samples=0;n.last=0;n.baseline=false;
+    auto& n=nativeTorso;n.stage=stage;n.samples=0;n.cinematicSamples=0;n.last=0;n.baseline=false;
     n.peakYaw=n.peakPitch=n.peakHeight=n.stickPeak=n.movePeak=0;
     for(auto& kv:n.candidates){kv.second.stage=99;if(stage<7){kv.second.evidence.count[stage]=0;kv.second.evidence.peak[stage]=0;}}
 }
@@ -102,7 +102,7 @@ void serviceNativeTorsoProbe(std::uint64_t now){
     const auto base=reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     std::uintptr_t owner{};if(!nativeTorsoPlayer(base,owner))return;
     const auto gen=KharvoxCameraLevelTransitionGeneration();
-    if(n.generation!=gen||n.owner!=owner){n.candidates.clear();n.samples=0;n.baseline=false;n.generation=gen;n.owner=owner;n.selectedMask=0;}
+    if(n.generation!=gen||n.owner!=owner){n.candidates.clear();n.samples=0;n.baseline=false;n.generation=gen;n.owner=owner;n.selectedMask=0;n.childLinks={};n.childCount=n.linkCursor=0;}
     if(!n.armed){n.armed=true;
         for(const auto rva:{0xc40596u,0xde57c5u}){
             std::array<unsigned char,128> code{};if(guidedReadNative(base+rva-32,code)){
@@ -116,11 +116,20 @@ void serviceNativeTorsoProbe(std::uint64_t now){
     std::array<unsigned char,0x15000> root{};
     if(!guidedReadNative(owner,root))return;
     std::uintptr_t again{};if(!nativeTorsoPlayer(base,again)||again!=owner)return;
-    unsigned children=0;std::array<std::uintptr_t,12> visited{};
-    for(unsigned off=8;off+8<=root.size()&&children<visited.size();off+=8){
+    // Amortize pointer discovery: at most 128 candidate pointer probes per
+    // 200ms sample. Revalidate links before using them; bounded depth one.
+    for(unsigned work=0;work<128&&n.childCount<n.childLinks.size();++work){
+        const unsigned off=8+(n.linkCursor++%((root.size()-8)/8))*8;
         std::uintptr_t p{};std::memcpy(&p,root.data()+off,8);
         if(p<0x10000||p==owner||p%8||(p>=base&&p-base<0x8000000)
-            ||std::find(visited.begin(),visited.begin()+children,p)!=visited.begin()+children)continue;
+            ||std::find(n.childLinks.begin(),n.childLinks.begin()+n.childCount,off)!=n.childLinks.begin()+n.childCount)continue;
+        if(nativeTorsoType(base,p).empty())continue;
+        n.childLinks[n.childCount++]=off;
+    }
+    unsigned children=0;std::array<std::uintptr_t,12> visited{};
+    for(unsigned i=0;i<n.childCount;++i){
+        const unsigned off=n.childLinks[i];std::uintptr_t p{};std::memcpy(&p,root.data()+off,8);
+        if(!p||p==owner||std::find(visited.begin(),visited.begin()+children,p)!=visited.begin()+children)continue;
         auto type=nativeTorsoType(base,p);if(type.empty())continue;
         std::array<unsigned char,0x1000> data{};if(!guidedReadNative(p,data))continue;
         std::uintptr_t current{};if(!guidedReadNative(owner+off,current)||current!=p||nativeTorsoType(base,p)!=type)continue;
@@ -128,18 +137,20 @@ void serviceNativeTorsoProbe(std::uint64_t now){
     }
     nativeTorsoScan(root,0xffffffffu,owner,"managed_player_inline");
     if(!s.head.valid||!s.trackingHeadPositionValid)return;
-    if(!n.baseline){n.baseline=true;n.yaw=s.head.yaw;n.pitch=s.head.pitch;n.height=s.trackingHeadPosition.y;}
-    n.peakYaw=std::max(n.peakYaw,std::abs(std::remainder(s.head.yaw-n.yaw,360.f)));
-    n.peakPitch=std::max(n.peakPitch,std::abs(s.head.pitch-n.pitch));
+    const auto raw=rotateVector(s.views[0].pose.orientation,{0.f,0.f,-1.f});
+    const float rawYaw=std::atan2(-raw.x,-raw.z)*57.2957795f,rawPitch=std::asin(std::clamp(raw.y,-1.f,1.f))*57.2957795f;
+    if(!n.baseline){n.baseline=true;n.yaw=rawYaw;n.pitch=rawPitch;n.height=s.trackingHeadPosition.y;}
+    n.peakYaw=std::max(n.peakYaw,std::abs(std::remainder(rawYaw-n.yaw,360.f)));
+    n.peakPitch=std::max(n.peakPitch,std::abs(rawPitch-n.pitch));
     n.peakHeight=std::max(n.peakHeight,std::abs(s.trackingHeadPosition.y-n.height));
     n.stickPeak=std::max(n.stickPeak,std::abs(s.rightStick.x));
     n.movePeak=std::max(n.movePeak,std::max(std::abs(s.leftStick.x),std::abs(s.leftStick.y)));
-    ++n.samples;
+    ++n.samples;if(KharvoxCameraCutsceneActive())++n.cinematicSamples;
     float origin[3]{},axis[9]{},physics[3]{};
     const bool pose=KharvoxCameraGetBodyPose(origin,axis),player=KharvoxCameraGetPlayerPhysicsOrigin(physics);
     std::ostringstream l;l<<"[GUIDED-TEST] [NATIVE-TORSO] sample="<<n.samples<<" stage="<<n.stage<<" generation="<<gen
         <<" children="<<children<<" gameplay="<<KharvoxCameraGameplayActive()<<" cinematic="<<KharvoxCameraCutsceneActive()
-        <<" yaw="<<s.head.yaw<<" pitch="<<s.head.pitch<<" height="<<s.trackingHeadPosition.y
+        <<" raw_yaw="<<rawYaw<<" raw_pitch="<<rawPitch<<" residual_yaw="<<s.head.yaw<<" residual_pitch="<<s.head.pitch<<" height="<<s.trackingHeadPosition.y
         <<" turn="<<s.rightStick.x<<" move="<<s.leftStick.x<<','<<s.leftStick.y<<" camera_valid="<<pose<<" physics_valid="<<player;
     if(pose){l<<" camera=";for(float v:origin)l<<v<<',';l<<" axis=";for(float v:axis)l<<v<<',';}
     if(player){l<<" physics=";for(float v:physics)l<<v<<',';}

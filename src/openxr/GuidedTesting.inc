@@ -2,10 +2,18 @@
 // crosses threads as counters and snapshots, never as engine pointers.
 struct GuidedStep {const char* text;unsigned event;};
 struct GuidedPlan {const char* title;std::array<GuidedStep,12> steps;unsigned count;};
+unsigned headshotPlanCount=kharvox::headshotResearch::baseSteps;
 enum GuidedEvent:unsigned {GuideScan,GuideMotion,GuideGrip,GuideHold,GuideRelease,GuideCollect,GuideMelee,GuideHorizontal,GuideVertical,GuideManual};
 GuidedPlan guidedPlan(unsigned id){
     using S=GuidedStep;
-    if(id==17)return {"HEADSHOT KILL COUNTER",{{S{"Kill ONE demon with body shots only. Do not hit its head. Then RECORD.",GuideManual},S{"Hit ONE living demon in the head WITHOUT killing it. Then RECORD.",GuideManual},S{"Kill ONE demon with a fatal headshot. No other kills. Then RECORD.",GuideManual},S{"Kill a second demon with a fatal headshot. No other kills. Then RECORD.",GuideManual}}},4};
+    if(id==17)return {"HEADSHOT COUNTER / VALIDATION",{{S{"Kill ONE demon using body hits only, then RECORD.",GuideManual},
+        S{"Hit ONE living demon in the head without killing it, then RECORD.",GuideManual},
+        S{"Record ONE fatal in-game headshot, with no other kills.",GuideManual},
+        S{"Repeat on a different demon; ONE fatal headshot, then RECORD.",GuideManual},
+        S{"Idle control: do not fire or kill anything for three seconds, then RECORD.",GuideManual},
+        S{"Repeat the body-only kill control, exactly ONE kill, then RECORD.",GuideManual},
+        S{"Record ONE more fatal headshot using a different enemy or weapon.",GuideManual},
+        S{"FOLLOW-UP: remaining candidates are ambiguous; repeat ONE fatal headshot.",GuideManual}}},headshotPlanCount};
     if(id==18&&nativeTorsoAdaptive()){
         const char* follow=nativeTorso.followup==kharvox::torsoResearch::PitchControl?
             "FOLLOW-UP: shoulders still; look up and down, return, then RECORD.":
@@ -35,14 +43,13 @@ struct GuidedRun {
     unsigned long long generation{},stepStart{},lastTick{},elapsed{},completeAt{},lastSample{};
     bool priorGrip{},priorMelee{},held{},observed{};
     std::string previous,detail;
-    bool baselineReady{},sampleValid{},generationChanged{},killChanged{},killDecrease{},bodyReferenceValid{};
-    unsigned stableMs{},bodyPhase{},calibrationBase{},hipBase{},wheelBase{};
+    bool baselineReady{},sampleValid{},generationChanged{},bodyReferenceValid{};
+    unsigned stableMs{},bodyPhase{},hipBase{},wheelBase{};
     unsigned long long sampleAt{},bodyEventAt{},angleHoldAt{};
     bool angleInside{};
     float bodyNeutral{},bodyHead{},bodyZone{},bodyTarget{},bodyStartHeight{},bodyLastZone{},bodyPeak{},bodySpeed{},bodyMaxSpeed{},bodyError{},bodyMaxError{},bodyMaxDisplacement{},bodyDelayMs{-1.f};
-    std::array<std::int64_t,12> killBase{},killGloryBase{},killLast{},killGloryLast{};
-    std::array<std::uintptr_t,12> killData{};
-    std::array<bool,12> killValid{};
+    std::array<std::int64_t,1> killBase{},killLast{};
+    unsigned long long headshotStableSince{},headshotBaselineAt{};
     static constexpr unsigned headshotWords=0x3da0/4;
     std::array<std::int32_t,headshotWords> headshotBase{},headshotLatest{};
     std::array<bool,headshotWords> headshotCandidates{};
@@ -138,11 +145,11 @@ void guidedBeginStep(const KharvoxGuidedEvidence& e,unsigned long long now){
     if(g.id==17&&g.step==0){
         // Dec 2: both fatal headshots incremented these two adjacent words;
         // both control traces left them unchanged. Not yet a verified counter.
-        g.headshotCandidates.fill(false);for(unsigned offset:{15528u,15532u})g.headshotCandidates[offset/4]=true;
+        g.headshotCandidates.fill(true);headshotPlanCount=kharvox::headshotResearch::baseSteps;
         g.headshotRecordedMask=0;
         log("[GUIDED-TEST] [HEADSHOT] prior candidate offsets=15528 15532; revalidate controls and fatal headshots");
     }
-    g.observed=false;g.lastSample=0;g.baselineReady=false;g.sampleValid=false;g.generationChanged=false;g.killChanged=false;g.killDecrease=false;g.stableMs=0;g.killValid={};g.killData={};g.bodyReferenceValid=false;g.bodyPhase=0;g.bodyEventAt=0;g.angleHoldAt=0;g.angleInside=false;g.sampleAt=0;g.bodyPeak=g.bodyMaxSpeed=g.bodyMaxError=g.bodyMaxDisplacement=0;g.bodyDelayMs=-1.f;g.detail.clear();g.calibrationBase=s.vrHandMenu.anchorCalibrationEvents;g.hipBase=s.vrHandMenu.anchorHipEvents;g.wheelBase=s.vrHandMenu.anchorWheelEvents;g.stepStart=now;g.elapsed=0;g.lastTick=now;g.releaseBase=e.releaseCount;g.horizontalBase=e.horizontalMotion;g.verticalBase=e.verticalMotion;
+    g.observed=false;g.lastSample=0;g.baselineReady=false;g.sampleValid=false;g.generationChanged=false;g.stableMs=0;g.headshotStableSince=g.headshotBaselineAt=0;g.bodyReferenceValid=false;g.bodyPhase=0;g.bodyEventAt=0;g.angleHoldAt=0;g.angleInside=false;g.sampleAt=0;g.bodyPeak=g.bodyMaxSpeed=g.bodyMaxError=g.bodyMaxDisplacement=0;g.bodyDelayMs=-1.f;g.detail.clear();g.hipBase=s.vrHandMenu.anchorHipEvents;g.wheelBase=s.vrHandMenu.anchorWheelEvents;g.stepStart=now;g.elapsed=0;g.lastTick=now;g.releaseBase=e.releaseCount;g.horizontalBase=e.horizontalMotion;g.verticalBase=e.verticalMotion;
     if(g.id>=5&&g.id<17){const unsigned group=(g.id-5)%6;g.evidenceBase=e.collect[group];}
 }
 void guidedRecordHeadshotTrial(){
@@ -156,20 +163,25 @@ void guidedRecordHeadshotTrial(){
         const auto delta=std::int64_t(after)-before;
         if(delta&&before>=0&&after>=0&&before<=100000000&&after<=100000000)
             changed+=" "+std::to_string(i*4)+":"+std::to_string(before)+">"+std::to_string(after);
-        const bool match=before>=0&&after>=0&&after<=100000000&&before<=100000000
-            &&delta==(g.step<2?0:1);
+        const bool match=kharvox::headshotResearch::matches(before,after,g.step);
         g.headshotCandidates[i]=g.headshotCandidates[i]&&match;
-        if(g.step>=2&&g.headshotCandidates[i]){remaining+=" "+std::to_string(i*4);++count;}
+        if(g.headshotCandidates[i]){if(count<64)remaining+=" "+std::to_string(i*4);++count;}
     }
     log("[GUIDED-TEST] [HEADSHOT] step="+std::to_string(g.step+1)+" changed_offsets_decimal="+changed);
-    if(g.step>=2)log("[GUIDED-TEST] [HEADSHOT] candidate_offsets_decimal="+remaining+" count="+std::to_string(count)+" recorded_mask="+std::to_string(g.headshotRecordedMask)+" NOT_VALIDATED");
+    log("[GUIDED-TEST] [HEADSHOT] candidate_offsets_decimal="+remaining+" count="+std::to_string(count)+" recorded_mask="+std::to_string(g.headshotRecordedMask)
+        +" prior_15528="+std::to_string(g.headshotCandidates[15528/4])+" prior_15532="+std::to_string(g.headshotCandidates[15532/4])+" NOT_VALIDATED");
+    if(g.step==6&&kharvox::headshotResearch::extraTrial(count,g.headshotRecordedMask))headshotPlanCount=kharvox::headshotResearch::maxSteps;
 }
 void guidedAdvance(bool captured,const KharvoxGuidedEvidence& e,unsigned long long now){
     auto& g=guidedRun;if(g.id>=19)return;
-    const auto plan=guidedPlan(g.id);if(g.step>=plan.count)return;
+    auto plan=guidedPlan(g.id);if(g.step>=plan.count)return;
     const char* status=g.id>=17?(captured?"ACTION_EVIDENCE_RECORDED_NOT_VALIDATED":"SKIPPED_OR_NO_DATA"):(captured?"DATA_RECORDED":"SKIPPED_NO_DATA");
-    if(captured&&g.id==17)guidedRecordHeadshotTrial();
-    if(g.id==18&&nativeTorsoAdaptive()){if(captured)nativeTorso.selectedMask|=1u<<g.step;nativeTorsoRank(g.step==4);if(g.step+1==plan.count)nativeTorso.stage=99;}
+    if(captured&&g.id==17){guidedRecordHeadshotTrial();plan=guidedPlan(g.id);}
+    if(g.id==18&&nativeTorsoAdaptive()){
+        if(captured)nativeTorso.selectedMask|=1u<<g.step;
+        else for(auto& kv:nativeTorso.candidates)if(g.step<7){kv.second.evidence.count[g.step]=0;kv.second.evidence.peak[g.step]=0;}
+        nativeTorsoRank(g.step==4);if(g.step+1==plan.count)nativeTorso.stage=99;
+    }
     if(captured)++g.capturedSteps;else ++g.skippedSteps;
     g.previous=status;
     log("[GUIDED-TEST] group="+std::to_string(g.id)+" step="+std::to_string(g.step+1)
@@ -223,22 +235,26 @@ bool guidedKillSample(bool first){
     if(g.generationChanged||(g.headshotIdentity&&g.headshotIdentity!=identity)){
         g.sampleValid=false;g.previous="Checkpoint changed; RETRY this action";return false;
     }
+    const auto now=GetTickCount64();
+    const bool priorStable=!first&&g.killLast[0]==std::int64_t(total)
+        &&sample[15528/4]==g.headshotLatest[15528/4]&&sample[15532/4]==g.headshotLatest[15532/4];
     g.sampleValid=true;g.headshotIdentity=identity;g.headshotLatest=sample;
     if(first)log("[GUIDED-TEST] [HEADSHOT] verified slot=0 range=0..15772 step="+std::to_string(g.step+1));
     if(!g.baselineReady){
-        if(first||g.killLast[0]!=std::int64_t(total))g.stableMs=0;
-        else g.stableMs+=250;
+        if(!priorStable||!g.headshotStableSince)g.headshotStableSince=now;
         g.killLast[0]=std::int64_t(total);
-        if(g.stableMs>=1000){g.headshotBase=sample;g.killBase[0]=std::int64_t(total);g.baselineReady=true;}
+        if(now-g.headshotStableSince>=1000){g.headshotBase=sample;g.killBase[0]=std::int64_t(total);g.baselineReady=true;g.headshotBaselineAt=now;}
         g.previous=g.baselineReady?"READY - perform action then RECORD":"BASELINE - do not shoot yet";
         return false;
     }
     g.killLast[0]=std::int64_t(total);
     const auto delta=std::int64_t(total)-g.killBase[0];
-    g.detail="Kills +"+std::to_string(delta)+" | Expected "+std::to_string(g.step==1?0:1);
-    const bool correct=delta==(g.step==1?0:1);
-    g.previous=correct?"RECORD when action is complete":delta>(g.step==1?0:1)?"Too many kills; RETRY":"Waiting for action";
-    return correct&&g.step!=1;
+    const int expected=kharvox::headshotResearch::expectedKills(g.step);
+    const bool correct=delta==expected;
+    g.detail="Kills +"+std::to_string(delta)+" | Expected "+std::to_string(expected);
+    if(g.step==4&&now-g.headshotBaselineAt<3000){g.previous="Idle control: keep waiting";return false;}
+    g.previous=correct?"RECORD when action is complete":delta>expected?"Too many kills; RETRY":"Waiting for action";
+    return correct&&(expected!=0||g.step==4);
 }
 bool guidedBodySample(bool rightGripDown,bool leftGripDown){
     const auto& m=s.vrHandMenu;
@@ -413,7 +429,7 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
     if(event==GuideManual){if(g.id==18&&nativeTorsoAdaptive()){
         const auto& n=nativeTorso;g.baselineReady=n.samples>=10;
         const bool enough=n.samples>=10;
-        const bool movement=g.step==0||(g.step==1||g.step==2?n.peakYaw>=25.f:g.step==3?n.stickPeak>=.5f:g.step==4?n.peakHeight>=.15f:g.step==5?(n.followup==kharvox::torsoResearch::PitchControl?n.peakPitch>=20.f:n.followup==kharvox::torsoResearch::TranslationControl?n.movePeak>=.5f:n.peakYaw>=25.f):n.samples>=20);
+        const bool movement=g.step==0||(g.step==1||g.step==2?n.peakYaw>=25.f:g.step==3?n.stickPeak>=.5f:g.step==4?n.peakHeight>=.15f:g.step==5?(n.followup==kharvox::torsoResearch::PitchControl?n.peakPitch>=20.f:n.followup==kharvox::torsoResearch::TranslationControl?n.movePeak>=.5f:n.peakYaw>=25.f):n.cinematicSamples>=5);
         observed=enough&&movement;
         g.previous=observed?"Motion sampled; RECORD when complete":"Collecting native transform candidates";
         g.detail="Samples "+std::to_string(n.samples)+" | Candidates "+std::to_string(n.candidates.size());
@@ -468,9 +484,9 @@ void guidedTick(bool gameplay,bool grip,bool melee,bool held,const KharvoxObject
         guidedAdvance(true,evidence,now);kharvox::queuePhysicalDoublePulse(s.configSaveCues[1],now);return;
     }
     if(g.id==18&&!m.anchorFreePlay&&(!nativeTorsoAdaptive()||g.step==0)&&g.step<=6&&g.observed&&command==0){guidedAdvance(true,evidence,now);return;}
-    if(g.id==17&&command==3&&(!g.sampleValid||!g.baselineReady||g.generationChanged||g.killLast[0]-g.killBase[0]!=(g.step==1?0:1))){log("[GUIDED-TEST] [HEADSHOT] invalid trial; retry");return;}
+    if(g.id==17&&command==3&&(!g.sampleValid||!g.baselineReady||g.generationChanged||g.killLast[0]-g.killBase[0]!=kharvox::headshotResearch::expectedKills(g.step)||(g.step==4&&now-g.headshotBaselineAt<3000))){log("[GUIDED-TEST] [HEADSHOT] invalid trial; retry");return;}
     if(g.id>=17&&command==3&&!g.observed&&!controlManual){log("[GUIDED-TEST] no action evidence; record refused");return;}
-    if(controlManual&&command==3)log("[GUIDED-TEST] control action manually confirmed; candidate change="+std::to_string(g.killChanged));
+    if(controlManual&&command==3)log("[GUIDED-TEST] control action manually confirmed; intent not independently verified");
     if(command==2||command==3)guidedAdvance(g.id>=17?(command==3&&(g.observed||controlManual)):g.observed,evidence,now);
 
 }
