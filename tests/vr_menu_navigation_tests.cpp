@@ -18,8 +18,8 @@ int main(){
     vrSpatialAdaptiveUpdate(adaptiveTest,0.f,1);
     for(std::uint64_t ms=21;ms<1001;ms+=20)vrSpatialAdaptiveUpdate(adaptiveTest,60.f,ms);
     assert(std::abs(adaptiveTest.yaw)<.01f);
-    // Only the production Kick & Grab toggle or selected held-physics
-    // research may activate the normal grapple path.
+    // Manual Kick & Grab survives the research queue; collision and
+    // held-physics trials can temporarily use the same production route.
     VrHandMenuState grabDev{};
     assert(!grabDev.objectGrappleActive());
     grabDev.dynamicSurfaceOffset=true;
@@ -28,6 +28,15 @@ int main(){
     grabDev.activationInvestigator=false;grabDev.dynamicSurfaceOffset=false;grabDev.researchQueueRunning=true;
     grabDev.activeResearchTestMask=8u;assert(grabDev.objectGrappleActive());
     grabDev.activeResearchTestMask=0;assert(!grabDev.objectGrappleActive());
+    grabDev.activeResearchMask=2u;assert(grabDev.objectGrappleActive());
+    assert(grabDev.effectiveDynamicSurfaceOffset()&&!grabDev.dynamicSurfaceOffset);
+    grabDev.activeResearchMask=8u;assert(grabDev.objectGrappleActive());
+    grabDev.activeResearchMask=1u;assert(!grabDev.objectGrappleActive());
+    grabDev.dynamicSurfaceOffset=true;assert(grabDev.objectGrappleActive());
+    grabDev.activationInvestigator=true;assert(!grabDev.objectGrappleActive()&&!grabDev.effectiveDynamicSurfaceOffset());
+    grabDev.activationInvestigator=false;grabDev.researchQueueRunning=false;
+    grabDev.activeResearchMask=2u;assert(grabDev.objectGrappleActive());
+    grabDev.dynamicSurfaceOffset=false;assert(!grabDev.objectGrappleActive());
     assert(vrMenuGameplayTurnAllowed(VrHandMenuMode::Menu,VrMenuPage::Mods,false,false,false));
     assert(!vrMenuGameplayTurnAllowed(VrHandMenuMode::Menu,VrMenuPage::Mods,true,false,false));
     assert(!vrMenuGameplayTurnAllowed(VrHandMenuMode::Menu,VrMenuPage::Mods,false,true,false));
@@ -68,6 +77,16 @@ int main(){
     assert(radialHit(480,124,radialWeaponGripIndex,1)==radialRowTarget+1);
     assert(radialHit(480,147,radialWeaponGripIndex,1)==-1);
     assert(radialRowY(radialWeaponGripIndex,0)+radialRowHeight+12<=158);
+    assert(radialRowY(radialWeaponGripIndex,1)==radialGripReleaseTop);
+    assert(radialHit(480,radialGripReleaseTop+1,radialWeaponGripIndex,2)==-1);
+    assert(radialGripReleaseHover(480,124,false));
+    assert(!radialGripReleaseHover(480,radialGripReleaseTop+1,false));
+    assert(radialGripReleaseHover(480,radialWeaponGripTop-1,true)); // traverse gap
+    assert(radialHit(360,radialGripReleaseTop+1,radialWeaponGripIndex,2,true)==radialRowTarget+3);
+    assert(radialHit(480,radialGripReleaseTop+1,radialWeaponGripIndex,2,true)==radialRowTarget+4);
+    assert(radialHit(600,radialGripReleaseTop+1,radialWeaponGripIndex,2,true)==radialRowTarget+5);
+    assert(!radialGripReleaseHover(300,124,true));
+    assert(!radialGripReleaseHover(480,147,true));
     const auto rimSample=radialCoverage(0.f,-202.f);
     assert(rimSample.category==0&&rimSample.outer>.4f&&rimSample.outer<.6f&&rimSample.inner==0.f);
     assert(radialCoverage(0.f,-137.f).inner==1.f);
