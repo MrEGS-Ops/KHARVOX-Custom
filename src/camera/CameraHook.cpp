@@ -3501,6 +3501,16 @@ BossObservation readCurrentBossSequenceAt(uintptr_t owner,uintptr_t referenceOff
 // DOOM reloads campaign game settings after initial process arguments.
 // Reassert Tutorials=OFF only if its exact native integer CVar can be
 // resolved safely; otherwise preserve DOOM-owned state (fail closed).
+void KharvoxCameraProbeBodyRenderSettings() {
+    // Read-only once per process: these are animation/shadow settings, not verified visibility flags.
+    static bool sampled=false;if(sampled)return;sampled=true;
+    for(const char* name:{"pm_bodyAnim_EnableForLocalViewPlayers","g_showPlayerShadow"}){
+        auto* value=resolveVerifiedIntegerCvar(name,1);
+        LONG observed{};if(value)std::memcpy(&observed,const_cast<const LONG*>(value),sizeof(observed));
+        log(std::string("[BODY-RENDER] cvar=")+name+" resolved="+std::to_string(value!=nullptr)
+            +" value="+std::to_string(observed)+" read_only=1 visibility_unverified=1");
+    }
+}
 void KharvoxCameraEnforceTutorialsDisabled() {
     static const bool disabled=[] {
         char value[8]{};
