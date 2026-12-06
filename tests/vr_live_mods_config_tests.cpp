@@ -1,3 +1,5 @@
+#include "../src/openxr/TorsoResearchPolicy.h"
+#include "../src/openxr/HeadshotResearchPolicy.h"
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
@@ -8,6 +10,17 @@
 #include <cmath>
 #include <cstdio>
 int main(){
+    {using namespace kharvox;
+    float yaw=0.f;assert(torsoResearch::hipReference(.40f,0.f,0.f,.65f,.65f,yaw)&&std::abs(yaw)<.01f);
+    assert(!torsoResearch::hipReference(.05f,0.f,0.f,.65f,.65f,yaw));
+    assert(torsoResearch::referenceAction(4,5.f,35.f,0.f,0.f));
+    assert(!torsoResearch::referenceAction(4,35.f,35.f,0.f,0.f));
+    assert(!torsoResearch::referenceAction(1,45.f,30.f,0.f,0.f));
+    assert(torsoResearch::bodyLead({1.f,5.f,40.f,90.f,35.f,0.f,0.f},{10,10,10,10,10,0,0}));
+    assert(!torsoResearch::bodyLead({1.f,67.f,95.f,177.f,5.f,0.f,0.f},{10,10,10,10,10,0,0}));
+    assert(headshotResearch::expectedKills(3,true)==2&&headshotResearch::expectedKills(3)==1);
+    assert(headshotResearch::focusedLead(4936)&&headshotResearch::focusedLead(4940)&&!headshotResearch::focusedLead(15528));}
+
     using namespace kharvox;
     VrSpatialZoneLock frame{};
     vrSpatialUpdate(frame,0,75);
