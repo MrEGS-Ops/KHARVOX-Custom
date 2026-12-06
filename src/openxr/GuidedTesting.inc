@@ -54,6 +54,7 @@ struct GuidedRun {
     unsigned id{99},step{},finished{},activeMask{},queued{},capturedSteps{},skippedSteps{};
     unsigned evidenceBase{},releaseBase{},horizontalBase{},verticalBase{};
     unsigned propFirstHandle{},propLastHandle{},propSerialBase{},heldSerialBase{};
+    unsigned long long propLastMovementAt{};
     std::array<char,160> propFirstModel{};
     KharvoxPropResearchSample propObserved{};
     unsigned completedGroups{},partialGroups{},skippedGroups{};
@@ -162,7 +163,7 @@ void guidedBeginStep(const KharvoxGuidedEvidence& e,unsigned long long now){
     auto& g=guidedRun;
     g.headshotIdentity=0;g.headshotEventCaptured=false;g.headshotEventAt=0;
     if(g.id==18&&nativeTorsoAdaptive())nativeTorsoBegin(g.step);
-    if((g.id==6||g.id==8)&&g.step==0){g.propFirstHandle=g.propLastHandle=0;g.propFirstModel={};propFollowupFlags=0;}
+    if((g.id==6||g.id==8)&&g.step==0){g.propFirstHandle=g.propLastHandle=0;g.propLastMovementAt=0;g.propFirstModel={};propFollowupFlags=0;}
     g.propSerialBase=e.prop.serial;g.heldSerialBase=e.heldProp.serial;g.propObserved={};
     if(g.id==17&&g.step==0){
         // Dec 3: no full-action counter candidate survived the controls.
@@ -215,6 +216,7 @@ void guidedAdvance(bool captured,const KharvoxGuidedEvidence& e,unsigned long lo
         const auto& p=g.propObserved;
         if(g.step==0){g.propFirstHandle=p.handle;g.propFirstModel=p.modelKey;}
         if(p.handle)g.propLastHandle=p.handle;
+        if(g.id==8&&(g.step==1||g.step==2))g.propLastMovementAt=p.at;
         if(g.id==6)propFollowupFlags=p.flags; // the follow-up refers to the last recorded collider
         log("[GUIDED-TEST] [PROP] step="+std::to_string(g.step+1)+" group="+std::to_string(g.id)
             +" handle="+std::to_string(p.handle)+" flags="+std::to_string(p.flags)+" model="+p.modelKey.data()
@@ -501,14 +503,27 @@ void guidedTick(bool gameplay,bool held,const KharvoxObjectGripFeedback& feedbac
     if(g.id==6){
         const auto& p=evidence.prop;
         const bool fresh=p.serial!=g.propSerialBase&&p.generation==generation&&p.at>=g.stepStart&&(p.flags&1u);
-        const bool distinct=g.propFirstHandle&&p.handle&&p.handle!=g.propFirstHandle&&
-            g.propFirstModel[0]&&p.modelKey[0]&&p.modelKey!=g.propFirstModel;
-        const bool action=g.step==0?!(p.flags&4u):g.step==1?g.propFirstHandle&&p.handle==g.propFirstHandle&&p.movedAt>=g.stepStart&&(p.flags&4u):
+        const bool knownModels=g.propFirstModel[0]&&p.modelKey[0];
+        const bool distinct=g.propFirstHandle&&p.handle&&p.handle!=g.propFirstHandle
+            &&(!knownModels||p.modelKey!=g.propFirstModel);
+        // A verified physical hold supplies evidence of recent acquisition;
+        // the collider sample must still come from the same fresh handle.
+        const bool sameHeld=held&&feedback.nativeMotionVerified&&feedback.handle==p.handle;
+        const bool moved=(p.movedAt>=g.stepStart&&(p.flags&4u))||sameHeld;
+        const bool action=g.step==0?!(p.flags&4u)&&!sameHeld:g.step==1?g.propFirstHandle&&p.handle==g.propFirstHandle&&moved:
             g.step==2?distinct:(g.propLastHandle&&p.handle==g.propLastHandle);
-        observed=fresh&&p.handle&&action;if(observed)g.propObserved=p;
+        observed=fresh&&p.handle&&action;
+        if(observed){
+            g.propObserved=p;
+            if(g.step==1&&sameHeld&&!(p.flags&4u))g.propObserved.flags|=128u; // verified hold, not native motion
+            if(g.step==2&&!knownModels)g.propObserved.flags|=256u; // distinct handle, model unverified
+        }
         g.detail="Collider samples "+std::to_string(p.serial-g.propSerialBase);
-        g.previous=observed?"Collider sample captured; select NEXT":
-            g.step>0&&!g.propFirstHandle?"No first prop sample; SKIP and retry group":"Aim and hold Grip at the requested prop";
+        g.previous=(observed||g.observed)?"Collider sample captured; select NEXT":
+            g.step>0&&!g.propFirstHandle?"No first prop sample; SKIP and retry group":
+            fresh&&g.step==1&&p.handle!=g.propFirstHandle?"Different prop; return to the first prop":
+            fresh&&g.step==2&&!distinct?"Select a different prop":
+            "Aim and hold Grip at the requested prop";
     }else if(g.id==8){
         const auto& p=evidence.heldProp;
         if(g.step==0&&held&&feedback.handle&&feedback.nativeMotionVerified){
@@ -518,10 +533,18 @@ void guidedTick(bool gameplay,bool held,const KharvoxObjectGripFeedback& feedbac
                 &&g.propFirstHandle&&p.handle==g.propFirstHandle
                 &&std::abs(g.step==1?p.moveY:p.moveX)>.15f;
             if(observed)g.propObserved=p;
-        }else if(g.step==3){observed=!held&&p.serial!=g.heldSerialBase&&p.generation==generation&&p.at>=g.stepStart&&(p.flags&64u)&&g.propFirstHandle&&p.handle==g.propFirstHandle;if(observed)g.propObserved=p;}
-        g.previous=observed?"Motion or release captured; select NEXT":
+        }else if(g.step==3){
+            // A release while reaching for NEXT at the end of the strafe
+            // trial is still useful if it followed the captured movement.
+            const bool afterMovement=g.propLastMovementAt&&p.at>=g.propLastMovementAt;
+            const bool freshRelease=(p.serial!=g.heldSerialBase&&p.at>=g.stepStart)||afterMovement;
+            observed=!held&&freshRelease&&p.generation==generation&&(p.flags&64u)&&g.propFirstHandle&&p.handle==g.propFirstHandle;
+            if(observed)g.propObserved=p;
+        }
+        g.previous=(observed||g.observed)?"Motion or release captured; select NEXT":
             g.step==0?"Kick & Grab active; kick prop and hold free-hand Grip":
             !g.propFirstHandle?"No initial grab recorded; SKIP and retry group":
+            g.step==3&&!held?"Regrab the SAME prop, then release Grip; wait for capture":
             "Waiting for native held-object evidence";
     }else if(event==GuideManual){if(g.id==18&&nativeTorsoAdaptive()){
         const auto& n=nativeTorso;g.baselineReady=n.samples>=10;
@@ -580,7 +603,14 @@ void guidedTick(bool gameplay,bool held,const KharvoxObjectGripFeedback& feedbac
     }
     if(g.id>=17&&command==3&&!g.observed&&!controlManual){log("[GUIDED-TEST] no action evidence; record refused");return;}
     if(controlManual&&command==3)log("[GUIDED-TEST] control action manually confirmed; intent not independently verified");
-    if((g.id==6||g.id==8)&&command==3&&!g.observed){g.previous="No fresh action evidence; repeat or SKIP";return;}
+    if((g.id==6||g.id==8)&&command==3&&!g.observed){
+        log("[GUIDED-TEST] PROP_RECORD_REFUSED group="+std::to_string(g.id)+" step="+std::to_string(g.step+1)
+            +" first="+std::to_string(g.propFirstHandle)+" target="+std::to_string(evidence.prop.handle)
+            +" flags="+std::to_string(evidence.prop.flags)+" held="+std::to_string(held)
+            +" feedback_handle="+std::to_string(feedback.handle)+" held_sample="+std::to_string(evidence.heldProp.handle)
+            +" held_flags="+std::to_string(evidence.heldProp.flags));
+        return;
+    }
     if(command==2||command==3)guidedAdvance((g.id>=17||g.id==6||g.id==8)?(command==3&&(g.observed||controlManual)):g.observed,evidence,now);
 
 }
