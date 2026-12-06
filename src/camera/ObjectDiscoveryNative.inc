@@ -545,6 +545,9 @@ void objectDiscoveryReleaseNative(const char* reason="context_or_follow_failure"
                 auto& p=nativeHeldPropResearchSample;const auto serial=p.serial+1;p={};p.serial=serial;p.handle=objectDiscoveryHeld.handle;
                 p.generation=objectDiscoveryHeld.generation;p.at=GetTickCount64();p.flags=64u;
                 if(const auto* item=objectDiscoveryNativeByHandle(p.handle))p.modelKey=item->modelKey;
+                log("[NATIVE-RESEARCH] HELD_RELEASE_SAMPLE handle="+std::to_string(p.handle)
+                    +" generation="+std::to_string(p.generation)+" serial="+std::to_string(p.serial)
+                    +" gravity_settle_unverified=1");
             }
         }
 #endif
@@ -882,18 +885,24 @@ void nativePropResearchDetail(const ObjectDiscoveryNativeRecord& item,std::uintp
     p.at=now;p.movedAt=item.nativeMovedAtMs;p.flags=flags;p.modelKey=item.modelKey;p.poseError=poseError;
     p.boundsDifference=diff;p.moveX=in.moveX;p.moveY=in.moveY;
 }
-void nativeResearchObserve(const ObjectDiscoveryGripFrame& in,bool valid,unsigned long long now,unsigned long long generation){
+void nativeResearchObserve(const ObjectDiscoveryGripFrame& in,bool valid,unsigned long long now,unsigned long long generation,const ObjectDiscoveryNativeRecord* selectedSurface){
     const unsigned mask=in.researchMask|in.researchTestMask;
     static unsigned long long last{};
     static bool gripWasDown{};
     const bool edge=valid&&in.pressed&&!gripWasDown;
     gripWasDown=valid&&in.pressed;
     if(!(mask&58u)||!valid)return;
-    if(!edge&&last&&now>=last&&now-last<500)return;
+    if(!edge&&last&&now>=last&&now-last<((mask&2u)?100u:500u))return;
     last=now;
     if((mask&2u)&&in.pressed){
-        const ObjectDiscoveryNativeRecord* target{};float miss=100.f;
-        for(const auto& item:objectDiscoveryNative){
+        // Observe the exact production grab target when available; a second
+        // body-origin ray can miss the collider even when the hand holds it.
+        const ObjectDiscoveryNativeRecord* target=objectDiscoveryHeld.active
+            ?objectDiscoveryNativeByHandle(objectDiscoveryHeld.handle):selectedSurface;
+        if(target&&(!target->entity||!target->body||!target->poseValid||target->generation!=generation
+            ||target->bodyVtable!=target->imageBase+0x2874190))target=nullptr;
+        float miss=100.f;
+        if(!target)for(const auto& item:objectDiscoveryNative){
             if(!item.entity||!item.body||!item.poseValid||item.generation!=generation||item.bodyVtable!=item.imageBase+0x2874190)continue;
             kharvox::GrappleRayAnchor hit{};
             if(kharvox::grappleRayEstimate(in.rayOrigin,in.aim,item.origin,in.reachUnits,25.f,hit)&&hit.missDistance<miss){target=&item;miss=hit.missDistance;}
@@ -1231,7 +1240,7 @@ void objectDiscoveryGameTick() {
         objectGripTargetStatus=gripTarget;
         objectGripTargetAtMs=now;objectGripTargetGeneration=generation;
     }
-    nativeResearchObserve(input,inputValid&&!worldBlocked,now,generation);
+    nativeResearchObserve(input,inputValid&&!worldBlocked,now,generation,surfaceTarget);
     if(input.activationInvestigator){
         objectMeleeActivationTick(input,false,now,generation);
         if(objectDiscoveryHeld.active)objectDiscoveryReleaseNative();
