@@ -19,6 +19,7 @@ struct NativeTorsoResearch {
     std::uint64_t last{},generation{},owner{};
     float yaw{},pitch{},height{},peakYaw{},peakPitch{},peakHeight{},stickPeak{},movePeak{};
     bool baseline{},armed{};
+    float hipYaw{},hipBaseYaw{},hipPeak{};unsigned hipSamples{};bool hipValid{},hipBaseline{};
     kharvox::torsoResearch::Axis cameraAxis{};bool cameraAxisValid{};
 };
 NativeTorsoResearch nativeTorso{};
@@ -62,6 +63,7 @@ void nativeTorsoBegin(unsigned stage){
     if(stage==0)nativeTorso={};
     auto& n=nativeTorso;n.stage=stage;n.samples=0;n.cinematicSamples=0;n.last=0;n.baseline=false;
     n.peakYaw=n.peakPitch=n.peakHeight=n.stickPeak=n.movePeak=0;
+    n.hipPeak=0;n.hipSamples=0;n.hipBaseline=false;n.hipValid=false;
     for(auto& kv:n.candidates){kv.second.stage=99;if(stage<7){kv.second.evidence.count[stage]=0;kv.second.evidence.peak[stage]=0;kv.second.peakTranslation[stage]=0;kv.second.cameraComparison[stage]={};kv.second.cameraBaselineValid=false;}}
 }
 template<std::size_t N> void nativeTorsoScan(const std::array<unsigned char,N>& bytes,unsigned link,std::uintptr_t identity,const std::string& type,unsigned extent=N,bool jointArray=false){
@@ -69,7 +71,7 @@ template<std::size_t N> void nativeTorsoScan(const std::array<unsigned char,N>& 
     extent=std::min<unsigned>(extent,static_cast<unsigned>(N));
     for(unsigned stride:{3u,4u})for(unsigned off=0;off+(stride*2+3)*4<=extent;off+=jointArray?48:4){
         if(jointArray&&stride!=4)break;
-        if(nativeTorsoFocused()&&link==0xffffffffu&&!kharvox::torsoResearch::retainedInline(off,stride))continue;
+        // Previous four leads remain controls, not the only search targets.
         kharvox::torsoResearch::Axis a{};
         for(unsigned row=0;row<3;++row)std::memcpy(a.data()+row*3,bytes.data()+off+row*stride*4,12);
         if(!kharvox::torsoResearch::rotation(a))continue;
@@ -137,6 +139,16 @@ void nativeTorsoRank(bool choose){
         std::sort(moving.begin(),moving.end(),[&](const auto* a,const auto* b){return a->evidence.peak[n.stage]>b->evidence.peak[n.stage];});
         for(unsigned i=0;i<std::min<std::size_t>(moving.size(),16);++i){const auto& c=*moving[i];log("[GUIDED-TEST] [NATIVE-TORSO] PARTIAL_MOTION stage="+std::to_string(n.stage)+" type="+c.type+" link="+std::to_string(c.link)+" offset="+std::to_string(c.offset)+" peak_deg="+std::to_string(c.evidence.peak[n.stage]));}
     }
+    if(nativeTorsoFocused()&&n.stage+1==kharvox::torsoResearch::focusedSteps){
+        unsigned leads=0;
+        for(const auto& kv:n.candidates){const auto& c=kv.second;
+            if(!kharvox::torsoResearch::bodyLead(c.evidence.peak,c.evidence.count))continue;
+            ++leads;log("[GUIDED-TEST] [NATIVE-TORSO] BODY_REFERENCE_LEAD type="+c.type
+                +" link="+std::to_string(c.link)+" offset="+std::to_string(c.offset)+" stride="+std::to_string(c.stride)
+                +" head_only="+std::to_string(c.evidence.peak[1])+" body_only="+std::to_string(c.evidence.peak[4])+" NOT_VALIDATED");
+        }
+        log("[GUIDED-TEST] [NATIVE-TORSO] body_reference_leads="+std::to_string(leads)+" recorded_mask="+std::to_string(n.selectedMask)+" no_joint_validated=1");
+    }
     if(choose){
         n.followup=ranked.empty()?kharvox::torsoResearch::RepeatBody:kharvox::torsoResearch::followup(ranked.front()->evidence);
         log("[GUIDED-TEST] [NATIVE-TORSO] adaptive_followup="+std::to_string(n.followup)+" no_joint_validated=1");
@@ -149,7 +161,16 @@ void serviceNativeTorsoProbe(std::uint64_t now){
     const auto base=reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     std::uintptr_t owner{};if(!nativeTorsoPlayer(base,owner))return;
     const auto gen=KharvoxCameraLevelTransitionGeneration();
-    if(n.generation!=gen||n.owner!=owner){n.candidates.clear();n.samples=0;n.baseline=false;n.generation=gen;n.owner=owner;n.selectedMask=0;n.childLinks={};n.childCount=n.linkCursor=n.jointCount=n.jointCursor=0;n.cinematicSamples=0;n.peakYaw=n.peakPitch=n.peakHeight=n.stickPeak=n.movePeak=0;}
+    if(n.generation!=gen||n.owner!=owner){n.candidates.clear();n.samples=0;n.baseline=false;n.generation=gen;n.owner=owner;n.selectedMask=0;n.childLinks={};n.childCount=n.linkCursor=n.jointCount=n.jointCursor=0;n.cinematicSamples=0;n.peakYaw=n.peakPitch=n.peakHeight=n.stickPeak=n.movePeak=0;n.hipPeak=0;n.hipSamples=0;n.hipBaseline=false;n.hipValid=false;}
+    if(nativeTorsoFocused()){
+        const auto& l=s.leftGripController;const auto& r=s.rightGripController;
+        n.hipValid=s.head.valid&&s.trackingHeadPositionValid&&l.valid&&r.valid&&l.positionTracked&&r.positionTracked
+            &&kharvox::torsoResearch::hipReference(r.position.x-l.position.x,r.position.y-l.position.y,
+                r.position.z-l.position.z,s.trackingHeadPosition.y-l.position.y,s.trackingHeadPosition.y-r.position.y,n.hipYaw);
+        if(!n.hipValid)return;
+        if(!n.hipBaseline){n.hipBaseYaw=n.hipYaw;n.hipBaseline=true;}
+        n.hipPeak=std::max(n.hipPeak,std::abs(std::remainder(n.hipYaw-n.hipBaseYaw,360.f)));++n.hipSamples;
+    }
     if(!n.armed){n.armed=true;
         for(const auto rva:{0x2253020u,0x2294ce0u,0x22a2a98u,0x22a2af0u,0x2585e10u,0x25ffcf8u,0x22a76b8u,0x22a76c8u}){
             std::array<char,48> label{};if(guidedReadNative(base+rva,label)){label.back()=0;log("[GUIDED-TEST] [NATIVE-TORSO] static_name_rva="+std::to_string(rva)+" value="+label.data());}
@@ -226,6 +247,7 @@ void serviceNativeTorsoProbe(std::uint64_t now){
     std::ostringstream l;l<<"[GUIDED-TEST] [NATIVE-TORSO] sample="<<n.samples<<" stage="<<n.stage<<" generation="<<gen
         <<" children="<<children<<" joint_arrays="<<n.jointCount<<" gameplay="<<KharvoxCameraGameplayActive()<<" cinematic="<<KharvoxCameraCutsceneActive()
         <<" raw_yaw="<<rawYaw<<" raw_pitch="<<rawPitch<<" residual_yaw="<<s.head.yaw<<" residual_pitch="<<s.head.pitch<<" height="<<s.trackingHeadPosition.y
+        <<" hip_reference_valid="<<n.hipValid<<" hip_yaw="<<n.hipYaw<<" hip_peak="<<n.hipPeak<<" hip_samples="<<n.hipSamples
         <<" turn="<<s.rightStick.x<<" move="<<s.leftStick.x<<','<<s.leftStick.y<<" camera_valid="<<pose<<" physics_valid="<<player;
     if(pose){l<<" camera=";for(float v:origin)l<<v<<',';l<<" axis=";for(float v:axis)l<<v<<',';}
     if(player){l<<" physics=";for(float v:physics)l<<v<<',';}
