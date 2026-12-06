@@ -102,7 +102,7 @@ constexpr unsigned guidedOutstandingMask(){
 }
 constexpr unsigned allInvestigationMask=guidedOutstandingMask();
 constexpr int guideX=94,guideY=12,guideW=772,guideH=228;
-constexpr int guideButtonY=182,guideButtonH=38,guideButtonStep=250,guideButtonW=244;
+constexpr int guideButtonY=182,guideButtonH=38,guideButtonStep=187,guideButtonW=181;
 int guidedHover=-1;
 float guidedCursorX=-1.f,guidedCursorY=-1.f;
 bool guidedTriggerPreviously{},guidedTriggerOwned{};
@@ -199,7 +199,8 @@ void guidedRecordHeadshotTrial(){
         if(g.headshotCandidates[i]){if(count<64)remaining+=" "+std::to_string(i*4);++count;}
         const auto eventBefore=g.headshotEventCaptured?g.headshotBeforeEvent[i]:before;
         const bool eventMatch=kharvox::headshotResearch::eventWindowMatches(before,eventBefore,after,g.step,g.headshotEventCaptured);
-        g.headshotEventCandidates[i]=g.headshotEventCandidates[i]&&eventMatch;
+        g.headshotEventCandidates[i]=g.headshotEventCandidates[i]&&eventMatch
+            &&(!s.vrHandMenu.allInvestigations||g.step!=3||match); // mixed sequence also requires total +1
         if(g.headshotEventCandidates[i]){if(eventCount<64)eventRemaining+=" "+std::to_string(i*4);++eventCount;}
         if(eventBefore!=after&&eventBefore>=0&&after>=0&&eventBefore<=100000000&&after<=100000000){
             if(eventChangedCount<128)eventChanges+=" "+std::to_string(i*4)+":"+std::to_string(eventBefore)+">"+std::to_string(after);
@@ -566,10 +567,10 @@ void guidedTick(bool gameplay,bool held,const KharvoxObjectGripFeedback& feedbac
         const auto& n=nativeTorso;g.baselineReady=n.samples>=10;
         const bool enough=n.samples>=10;
         const bool movement=g.step==0||(g.step==1||g.step==2?n.peakYaw>=25.f:g.step==3?n.stickPeak>=.5f:g.step==4?(nativeTorsoFocused()?n.movePeak>=.5f:n.peakHeight>=.15f):g.step==5?(n.followup==kharvox::torsoResearch::PitchControl?n.peakPitch>=20.f:n.followup==kharvox::torsoResearch::TranslationControl?n.movePeak>=.5f:n.peakYaw>=25.f):n.cinematicSamples>=5);
-        observed=nativeTorsoFocused()?enough&&n.hipValid&&n.hipSamples>=10&&kharvox::torsoResearch::referenceAction(g.step,n.peakYaw,n.hipPeak,n.stickPeak,n.movePeak):enough&&movement;
+        observed=nativeTorsoFocused()?n.captureReady:enough&&movement;
         g.previous=observed?"Motion sampled; RECORD when complete":n.samples==0?"Awaiting validated native player / tracking; SKIP if unavailable":"Collecting native transform candidates";
         if(nativeTorsoFocused()){
-            g.previous=observed?"Reference captured; RECORD":!n.hipValid?"Place both controllers against hips":"Match requested motion; if invalid, RETRY";
+            g.previous=observed?"Reference captured; RECORD":!n.hipValid?"Place both controllers against hips":"Complete motion, return to start; RETRY if needed";
             g.detail="Head "+std::to_string(int(n.peakYaw))+" deg | Hips "+std::to_string(int(n.hipPeak))+" deg | Samples "+std::to_string(n.hipSamples);
         }else g.detail="Samples "+std::to_string(n.samples)+" | Candidates "+std::to_string(n.candidates.size());
     }else if(g.id==18)observed=guidedBodySample(rightGripDown,leftGripDown);else if(!g.lastSample||now-g.lastSample>=kharvox::headshotResearch::samplePeriodMs||command==3){const bool first=!g.lastSample;g.lastSample=now;observed=guidedKillSample(first);}}
