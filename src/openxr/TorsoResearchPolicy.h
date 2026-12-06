@@ -22,7 +22,7 @@ struct CameraComparison {
     }
     float meanError() const noexcept {return samples?totalError/float(samples):0.f;}
 };
-inline constexpr unsigned focusedSteps=5;
+inline constexpr unsigned focusedSteps=6;
 // Deliberately placed controllers provide a temporary physical reference,
 // not continuous shoulder tracking. All inputs are tracking-space metres.
 inline bool hipReference(float dx,float dy,float dz,float leftDrop,float rightDrop,float& yaw) noexcept {
@@ -34,6 +34,7 @@ inline bool hipReference(float dx,float dy,float dz,float leftDrop,float rightDr
 }
 inline bool referenceAction(unsigned stage,float head,float hips,float turn,float move) noexcept {
     if(stage==3)return turn>=.5f&&head<=15.f&&hips<=15.f;
+    if(stage==5)return move>=.5f&&turn<=.2f&&head<=15.f&&hips<=15.f;
     if(turn>.2f||move>.2f)return false;
     switch(stage){
     case 0:return head<=8.f&&hips<=8.f;
@@ -45,7 +46,7 @@ inline bool referenceAction(unsigned stage,float head,float hips,float turn,floa
 }
 inline bool bodyLead(const std::array<float,7>& peak,const std::array<unsigned,7>& count) noexcept {
     for(unsigned i=0;i<focusedSteps;++i)if(count[i]<10)return false;
-    return peak[0]<=10.f&&peak[1]<=15.f&&peak[2]>=20.f&&peak[4]>=20.f;
+    return peak[0]<=10.f&&peak[1]<=15.f&&peak[2]>=20.f&&peak[4]>=20.f&&peak[5]<=15.f;
 }
 inline bool rotation(const Axis& a) noexcept {
     for(float v:a)if(!std::isfinite(v)||std::abs(v)>1.05f)return false;
@@ -59,6 +60,13 @@ inline bool rotation(const Axis& a) noexcept {
 inline float change(const Axis& a,const Axis& b) noexcept {
     float dot=0;for(unsigned i=0;i<9;++i)dot+=a[i]*b[i];
     return std::acos(std::clamp((dot-1.f)*.5f,-1.f,1.f))*57.2957795f;
+}
+inline float distance(const std::array<float,3>& a,const std::array<float,3>& b) noexcept {
+    float d2=0.f;for(unsigned j=0;j<3;++j){const float d=a[j]-b[j];d2+=d*d;}return std::sqrt(d2);
+}
+inline bool renderMotionLead(float playerMotion,float renderMotion,float meanError,unsigned paired) noexcept {
+    return paired>=10&&std::isfinite(playerMotion)&&std::isfinite(renderMotion)&&std::isfinite(meanError)
+        &&playerMotion>=12.f&&renderMotion>=12.f&&meanError<=std::max(4.f,playerMotion*.20f);
 }
 enum Followup:unsigned {RepeatBody,PitchControl,TranslationControl};
 struct Evidence {
