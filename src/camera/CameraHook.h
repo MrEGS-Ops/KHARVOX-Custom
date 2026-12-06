@@ -151,6 +151,7 @@ void KharvoxCameraServiceSuperShotgunNativeReloadReplay(
 // Does not affect Glory Kill availability, animation or timing.
 // Native DOOM tutorial setting only. Never force-close tutorial or automap screens.
 void KharvoxCameraEnforceTutorialsDisabled();
+void KharvoxCameraProbeBodyRenderSettings();
 void KharvoxCameraSetBoxingGuardSlowmo(bool active);
 void KharvoxCameraResetCombatTimeDilation();
 bool KharvoxCameraLedgeTransitionActive();
