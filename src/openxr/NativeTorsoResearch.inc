@@ -19,7 +19,7 @@ struct NativeTorsoResearch {
     std::uint64_t last{},generation{},owner{};
     float yaw{},pitch{},height{},peakYaw{},peakPitch{},peakHeight{},stickPeak{},movePeak{};
     bool baseline{},armed{};
-    float hipYaw{},hipBaseYaw{},hipPeak{};unsigned hipSamples{};bool hipValid{},hipBaseline{};
+    float hipYaw{},hipBaseYaw{},hipPeak{};unsigned hipSamples{};bool hipValid{},hipBaseline{},captureReady{};
     kharvox::torsoResearch::Axis cameraAxis{};bool cameraAxisValid{};
 };
 NativeTorsoResearch nativeTorso{};
@@ -63,7 +63,7 @@ void nativeTorsoBegin(unsigned stage){
     if(stage==0)nativeTorso={};
     auto& n=nativeTorso;n.stage=stage;n.samples=0;n.cinematicSamples=0;n.last=0;n.baseline=false;
     n.peakYaw=n.peakPitch=n.peakHeight=n.stickPeak=n.movePeak=0;
-    n.hipPeak=0;n.hipSamples=0;n.hipBaseline=false;n.hipValid=false;
+    n.hipPeak=0;n.hipSamples=0;n.hipBaseline=false;n.hipValid=false;n.captureReady=false;
     for(auto& kv:n.candidates){kv.second.stage=99;if(stage<7){kv.second.evidence.count[stage]=0;kv.second.evidence.peak[stage]=0;kv.second.peakTranslation[stage]=0;kv.second.cameraComparison[stage]={};kv.second.cameraBaselineValid=false;}}
 }
 template<std::size_t N> void nativeTorsoScan(const std::array<unsigned char,N>& bytes,unsigned link,std::uintptr_t identity,const std::string& type,unsigned extent=N,bool jointArray=false){
@@ -157,11 +157,12 @@ void nativeTorsoRank(bool choose){
 void serviceNativeTorsoProbe(std::uint64_t now){
     auto& n=nativeTorso;
     if(!nativeTorsoAdaptive()||s.vrHandMenu.mode!=kharvox::VrHandMenuMode::Closed||n.stage>=7){n.armed=false;return;}
+    if(nativeTorsoFocused()&&n.captureReady)return; // freeze evidence before pointing at RECORD
     if(n.last&&now-n.last<200)return;n.last=now;
     const auto base=reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     std::uintptr_t owner{};if(!nativeTorsoPlayer(base,owner))return;
     const auto gen=KharvoxCameraLevelTransitionGeneration();
-    if(n.generation!=gen||n.owner!=owner){n.candidates.clear();n.samples=0;n.baseline=false;n.generation=gen;n.owner=owner;n.selectedMask=0;n.childLinks={};n.childCount=n.linkCursor=n.jointCount=n.jointCursor=0;n.cinematicSamples=0;n.peakYaw=n.peakPitch=n.peakHeight=n.stickPeak=n.movePeak=0;n.hipPeak=0;n.hipSamples=0;n.hipBaseline=false;n.hipValid=false;}
+    if(n.generation!=gen||n.owner!=owner){n.candidates.clear();n.samples=0;n.baseline=false;n.generation=gen;n.owner=owner;n.selectedMask=0;n.childLinks={};n.childCount=n.linkCursor=n.jointCount=n.jointCursor=0;n.cinematicSamples=0;n.peakYaw=n.peakPitch=n.peakHeight=n.stickPeak=n.movePeak=0;n.hipPeak=0;n.hipSamples=0;n.hipBaseline=false;n.hipValid=false;n.captureReady=false;}
     if(nativeTorsoFocused()){
         const auto& l=s.leftGripController;const auto& r=s.rightGripController;
         n.hipValid=s.head.valid&&s.trackingHeadPositionValid&&l.valid&&r.valid&&l.positionTracked&&r.positionTracked
@@ -242,6 +243,14 @@ void serviceNativeTorsoProbe(std::uint64_t now){
     n.stickPeak=std::max(n.stickPeak,std::abs(s.rightStick.x));
     n.movePeak=std::max(n.movePeak,std::max(std::abs(s.leftStick.x),std::abs(s.leftStick.y)));
     ++n.samples;if(KharvoxCameraCutsceneActive())++n.cinematicSamples;
+    if(nativeTorsoFocused()&&n.samples>=10&&n.hipSamples>=10
+        &&kharvox::torsoResearch::referenceAction(n.stage,n.peakYaw,n.hipPeak,n.stickPeak,n.movePeak)
+        &&std::abs(std::remainder(rawYaw-n.yaw,360.f))<=12.f
+        &&std::abs(std::remainder(n.hipYaw-n.hipBaseYaw,360.f))<=12.f
+        &&std::abs(s.rightStick.x)<=.2f){
+        n.captureReady=true;
+        log("[GUIDED-TEST] [NATIVE-TORSO] reference capture frozen before RECORD");
+    }
     float origin[3]{},axis[9]{},physics[3]{};
     const bool pose=KharvoxCameraGetBodyPose(origin,axis),player=KharvoxCameraGetPlayerPhysicsOrigin(physics);
     std::ostringstream l;l<<"[GUIDED-TEST] [NATIVE-TORSO] sample="<<n.samples<<" stage="<<n.stage<<" generation="<<gen
