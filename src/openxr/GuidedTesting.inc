@@ -21,11 +21,12 @@ GuidedPlan guidedPlan(unsigned id){
         S{"Record ONE more fatal headshot using a different enemy or weapon.",GuideManual},
         S{"FOLLOW-UP: remaining candidates are ambiguous; repeat ONE fatal headshot.",GuideManual}}},headshotPlanCount};
     if(id==18&&nativeTorsoAdaptive()){
-        if(nativeTorsoFocused())return {"TORSO / PHYSICAL REFERENCE",{{S{"Hold both controllers against your hips. Face forward, stand still for two seconds.",GuideManual},
+        if(nativeTorsoFocused())return {"TORSO / RENDER ANCHOR",{{S{"Hold both controllers against hips. Face forward and stand still until capture.",GuideManual},
             S{"Hands stay at hips. HEAD ONLY: turn head left/right, hips still; return and RECORD.",GuideManual},
             S{"Hands stay at hips. WHOLE BODY: turn feet, hips and head together; return and RECORD.",GuideManual},
             S{"Hands at hips. STICK ONLY: turn in game without turning your head or hips; RECORD.",GuideManual},
-            S{"Hands at hips. BODY ONLY: turn hips and feet a little while looking straight ahead; return and RECORD.",GuideManual}}},kharvox::torsoResearch::focusedSteps};
+            S{"Hands at hips. BODY ONLY: turn hips and feet a little while looking straight ahead; return and RECORD.",GuideManual},
+            S{"Hands at hips. MOVE ONLY: walk forward using the left stick, stop and RECORD. Do not turn.",GuideManual}}},kharvox::torsoResearch::focusedSteps};
         const char* follow=nativeTorso.followup==kharvox::torsoResearch::PitchControl?
             "FOLLOW-UP: shoulders still; look up and down, return, then RECORD.":
             nativeTorso.followup==kharvox::torsoResearch::TranslationControl?
@@ -571,7 +572,7 @@ void guidedTick(bool gameplay,bool held,const KharvoxObjectGripFeedback& feedbac
         g.previous=observed?"Motion sampled; RECORD when complete":n.samples==0?"Awaiting validated native player / tracking; SKIP if unavailable":"Collecting native transform candidates";
         if(nativeTorsoFocused()){
             g.previous=observed?"Reference captured; RECORD":!n.hipValid?"Place both controllers against hips":"Complete motion, return to start; RETRY if needed";
-            g.detail="Head "+std::to_string(int(n.peakYaw))+" deg | Hips "+std::to_string(int(n.hipPeak))+" deg | Samples "+std::to_string(n.hipSamples);
+            g.detail="Head "+std::to_string(int(n.peakYaw))+" deg | Hips "+std::to_string(int(n.hipPeak))+" deg | Render leads "+std::to_string(n.renderLeads.size());
         }else g.detail="Samples "+std::to_string(n.samples)+" | Candidates "+std::to_string(n.candidates.size());
     }else if(g.id==18)observed=guidedBodySample(rightGripDown,leftGripDown);else if(!g.lastSample||now-g.lastSample>=kharvox::headshotResearch::samplePeriodMs||command==3){const bool first=!g.lastSample;g.lastSample=now;observed=guidedKillSample(first);}}
     else if(event==GuideHold)observed=held&&feedback.nativeMotionVerified;
