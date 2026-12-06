@@ -1418,8 +1418,8 @@ void paintVrHandMenu() {
         fill(guideX+12,guideY+176,static_cast<int>((guideW-24)*g.step/plan.count),3,RGB(55,209,214));
         if(guidedResponseVisible()){
             const bool freePlay=g.id==18&&m.anchorFreePlay;
-            const char* names[]{freePlay?"MARK ISSUE":g.id>=17?"RECORD / NEXT":"NEXT",freePlay?"FINISH":"SKIP","END INVESTIGATION"};
-            for(int j=0;j<3;++j){
+            const char* names[]{freePlay?"MARK ISSUE":g.id>=17?"RECORD / NEXT":"NEXT","RETRY",freePlay?"FINISH":"SKIP","END"};
+            for(int j=0;j<4;++j){
                 const int bx=guideX+12+j*guideButtonStep;
                 fill(bx,guideY+guideButtonY,guideButtonW,guideButtonH,guidedHover==j?RGB(45,101,112):RGB(35,43,52));
                 write(bx+15,guideY+guideButtonY+3,names[j],white);
