@@ -23,6 +23,30 @@ struct CameraComparison {
     float meanError() const noexcept {return samples?totalError/float(samples):0.f;}
 };
 inline constexpr unsigned focusedSteps=5;
+// Deliberately placed controllers provide a temporary physical reference,
+// not continuous shoulder tracking. All inputs are tracking-space metres.
+inline bool hipReference(float dx,float dy,float dz,float leftDrop,float rightDrop,float& yaw) noexcept {
+    const float span=std::sqrt(dx*dx+dz*dz);
+    if(!std::isfinite(span)||!std::isfinite(dy)||!std::isfinite(leftDrop)||!std::isfinite(rightDrop)
+        ||span<.20f||span>.85f||std::abs(dy)>.20f
+        ||leftDrop<.30f||leftDrop>1.1f||rightDrop<.30f||rightDrop>1.1f)return false;
+    yaw=std::atan2(-dz,dx)*57.2957795f;return std::isfinite(yaw);
+}
+inline bool referenceAction(unsigned stage,float head,float hips,float turn,float move) noexcept {
+    if(stage==3)return turn>=.5f&&head<=15.f&&hips<=15.f;
+    if(turn>.2f||move>.2f)return false;
+    switch(stage){
+    case 0:return head<=8.f&&hips<=8.f;
+    case 1:return head>=25.f&&hips<=15.f;
+    case 2:return head>=25.f&&hips>=25.f;
+    case 4:return head<=15.f&&hips>=25.f;
+    default:return false;
+    }
+}
+inline bool bodyLead(const std::array<float,7>& peak,const std::array<unsigned,7>& count) noexcept {
+    for(unsigned i=0;i<focusedSteps;++i)if(count[i]<10)return false;
+    return peak[0]<=10.f&&peak[1]<=15.f&&peak[2]>=20.f&&peak[4]>=20.f;
+}
 inline bool rotation(const Axis& a) noexcept {
     for(float v:a)if(!std::isfinite(v)||std::abs(v)>1.05f)return false;
     for(unsigned i=0;i<3;++i)for(unsigned j=i;j<3;++j){
