@@ -1,4 +1,5 @@
 // XR diagnostic only. No writes, native calls, or unverified transforms used in gameplay.
+// Experimental packaging checkpoint: player render-anchor investigation and visibility discovery.
 struct NativeTorsoCandidate {
     kharvox::torsoResearch::Evidence evidence{};
     kharvox::torsoResearch::Axis baseline{},latest{};
